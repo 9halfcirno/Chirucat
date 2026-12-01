@@ -172,6 +172,8 @@ export abstract class ManagedContextBase {
 					name,
 					handler,
 					permission: options?.permission ?? 0,
+					// exactOptionalPropertyTypes: 不能把 undefined 赋给可选属性
+					...(options?.parse ? { parse: options.parse } : {}),
 				};
 
 				this._commands.add(command);

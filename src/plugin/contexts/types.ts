@@ -1,6 +1,6 @@
 import type { MakeDirectoryOptions, RmOptions, Stats } from "node:fs";
 import type { Bot } from "../../bot/bot";
-import type { Command } from "../../command/types";
+import type { Command, CommandParseOptions } from "../../command/types";
 import type { Hooks } from "../../hooks/types";
 import type { Message } from "../../entity/message";
 import type { ActionResponses, BotActions } from "../../protocols/actions";
@@ -52,10 +52,10 @@ export interface PluginMessageAPI {
 export interface PluginCommandAPI {
 	/**
 	 * 注册指令
-	 * @param name 指令名, 可包含空格
+	 * @param name 指令名或其别名数组, 可包含空格; 数组第一项为主指令名
 	 * @param handler 指令回调
 	 */
-	register(name: string, handler: Command["handler"], options?: CommandRegisterOptions): Command;
+	register(name: string | string[], handler: Command["handler"], options?: CommandRegisterOptions): Command;
 	/**
 	 * 注销指令
 	 * @param command 要注销的指令
@@ -78,6 +78,8 @@ export interface PluginCommandAPI {
 
 export type CommandRegisterOptions = {
 	permission?: number;
+	/** 参数解析方式; 缺省按框架默认, 设 `{ number: false }` 可原样拿到字符串参数 */
+	parse?: CommandParseOptions;
 }
 
 export interface PluginCronAPI {

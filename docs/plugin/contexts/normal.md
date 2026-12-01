@@ -122,18 +122,71 @@ type SessionPlatformInfo = {
 
 该对象有以下方法:
 
-- `register(command: string, handler: (msg: Message | null, args: (string | number)[]) => void): Command`: 注册一个指令回调, 当指令触发时, 会触发该回调函数, 并将指令参数传入回调函数, 指令名支持携带空格
+- `register(command: string | string[], handler: (msg: Message | null, args: (string | number)[]) => void, options?: { permission?: number; parse?: { number?: boolean; string?: boolean } }): Command`: 注册一个指令回调, 当指令触发时, 会触发该回调函数, 并将指令参数传入回调函数, 指令名支持携带空格
 
 > [!NOTICE]
 > 指令名应当是裸指令, 如`"help"`, `"菜单"`, 而不是`"/help"`等, 框架会自动匹配指令前缀
 
-- `unregister(command: Command)`: 注销一个指令回调, 传入`register`方法的返回值即可
+- `unregister(command: Command)`: 注销一个指令回调, 传入`register`方法的返回值即可; 别名注册的指令会连同每一条别名索引一起清掉
 
 - `exec: (message: Message | string, args?: (string | number)[])`: 触发一个指令
   - 若第一个参数为string, 则将第二个参数作为指令参数传入, 同时目标指令回调的第一个参数会为null
   - 若第一个参数为Message, 则忽略第二个参数, 解析Message对象
 
+  > string 入参**不带**指令前缀(`exec("help")` 而不是 `exec("/help")`); 前缀只在 Message 入参时才被剥掉。
+
 指令回调函数: `(msg: Message | null, args: (string | number)[])` ([Message指路](../../objects/message.md), [Command指路](../../objects/command.md))
+
+#### 指令别名
+
+`register` 的 `command` 参数传数组即为该指令设置别名, 数组第一项为主指令名:
+
+```js
+export default {
+	init(ctx) {
+		// 主名 help, 别名 h 与 帮助; 三个名字触发的是同一个回调
+		ctx.command.register(["help", "h", "帮助"], (msg) => msg?.reply("帮助:"));
+	}
+};
+```
+
+约定:
+
+- 每个名字都会建一条独立的索引, 但共享同一个 `handler` —— 无论从主名还是别名触发, 回调都**只执行一次**, 不会因为注册了多个名字而重复触发;
+- 命中的是哪个名字, `exec` 就返回哪个名字(`ctx.command.exec("h")` 返回 `"h"`, 不是 `"help"`); 统计里的指令名也按命中名记录;
+- 多个指令名同时命中时仍取**最长的**那个名字, 别名与主名一视同仁;
+- 数组里重复的名字只建一条索引, 空字符串会被忽略; 名字全为空时 `register` 不生效并记一条警告;
+- 不同指令可以共用同一个名字(包括别名), 触发时这些指令的 handler 按注册顺序全部执行 —— 这是既有语义, 别名不会改变它。
+
+> [!NOTICE]
+> 注册后**不要修改 `command.name`**。指令表按注册那一刻的名字建索引, 对象上的 `name` 与索引并不联动。要改名就 `unregister` 之后用新名字重新 `register`。
+
+#### 参数解析
+
+指令名之后的文本由框架切分为参数。默认会**把数字字面量转成 number**, 需要原样拿到参数字符串时用 `options.parse` 关掉:
+
+```js
+export default {
+	init(ctx) {
+		// 验证码、带前导零的编号这类参数不能被转成数字
+		ctx.command.register("code", (msg, args) => {
+			const [code] = args; // "007", 而不是 7
+		}, { parse: { number: false } });
+	}
+};
+```
+
+可选项:
+
+- `number` (默认 `true`): 设为 `false` 后全部参数保留为 `string`, 插件不必再自己做 `String()` / 补零;
+- `string` (默认 `true`): 控制引号成组与 `\` 转义; 设为 `false` 则引号与反斜杠原样保留, 参数按空白硬切。
+
+约定:
+
+- `parse` 是**每条指令**的配置, 同名指令各按自己的配置解析, 互不影响;
+- 显式传参(`exec(name, args)`)不经过解析, `parse` 对它不生效;
+- 参数起点由框架按**实际命中的名字长度**计算, 所以别名长短不一时也能正确跳过指令名, 不需要也不允许自己指定;
+- 回调参数类型仍是 `(string | number)[]`; 设了 `number: false` 之后可以确定全是 `string`。
 
 ## 持久化存储
 

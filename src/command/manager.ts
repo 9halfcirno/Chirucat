@@ -4,7 +4,22 @@ import Logger from "../utils/logger";
 import type { HookBus } from "../hooks/bus";
 
 const logger = new Logger("CommandManager");
-import type { Command, CommandManagerOption } from "./types";
+import type { Command, CommandArgs, CommandManagerOption, CommandParseOptions } from "./types";
+
+/**
+ * 取指令的全部名字(主名 + 别名), 保持声明顺序, 去空、去重。
+ * 数组第一项即主指令名。
+ */
+function commandNames(command: Command): string[] {
+	const raw = Array.isArray(command.name) ? command.name : [command.name];
+	const names: string[] = [];
+	for (const name of raw) {
+		if (typeof name === "string" && name.length > 0 && !names.includes(name)) {
+			names.push(name);
+		}
+	}
+	return names;
+}
 
 export class CommandManager {
 	prefix: string = "/";
@@ -66,20 +81,38 @@ export class CommandManager {
 
 			const coms = this.commands.get(command)!;
 
-			let params = args || CommandParser.parse(text, {
-				argStart: command.length
-			})
 			const msgArg = message instanceof Message ? message : null;
 
 			let permission;
 			if (typeof message === "string") permission = 0; // 如果是文本调用，没上下文，默认0等级
 			else permission = message.sender.permission; // 用用户权限等级
 
+			// 同名指令可能各有不同的解析配置, 所以解析必须在循环内做;
+			// 相同配置只解析一次(同一指令的别名共享一个配置对象)。
+			const parsed = new Map<CommandParseOptions | undefined, CommandArgs>();
+
 			for (let com of coms) {
 				if ((com.permission || 0) > permission) {
 					if (typeof message !== "string") message.reply(`当前权限不足: 目标指令所需权限等级为 ${com.permission || 0}, 而操作等级只有 ${permission}, 请尝试联系Bot管理员`);
 					continue;
 				}
+
+				let params: CommandArgs;
+				if (args) {
+					params = args; // 显式传入的参数不做解析
+				} else {
+					const cached = parsed.get(com.parse);
+					if (cached) {
+						params = cached;
+					} else {
+						params = CommandParser.parse(text, {
+							...(com.parse ?? {}),
+							argStart: command.length, // 以命中的名字长度为准, 不用指令自己的 argStart
+						});
+						parsed.set(com.parse, params);
+					}
+				}
+
 				// Hook 埋点: 指令执行之前, 可被服务插件取消(跳过该指令处理函数)
 				if (this.hookBus?.dispatch("before.command.handle", { message: msgArg, command: com, args: params })) {
 					continue;
@@ -100,16 +133,52 @@ export class CommandManager {
 	}
 
 	/**
+	 * 指令对象 -> 注册时实际建索引的名字快照
+	 *
+	 * 必须记住注册那一刻的名字, 不能事后读 `command.name`:
+	 * 对象可能在注册后被改过(如 `["help","h"]` 改成 `["help"]`),
+	 * 那时按当前 name 清理就摘不掉 `h`, 索引里会留下指向已失效名字的引用。
+	 * 用 WeakMap 以免妨碍指令对象被回收。
+	 */
+	private readonly registeredNames = new WeakMap<Command, string[]>();
+
+	/**
 	 * 注册指令
+	 *
+	 * `command.name` 可以是字符串或字符串数组(别名), 每个名字都会建立一条索引,
+	 * 共享同一个指令对象 —— 触发时按命中的那个名字执行一次。
 	 * @param command 指令对象
 	 */
 	register(command: Command) {
-		if (!this.commands.has(command.name)) {
-			this.commands.set(command.name, [])
-		}
-		const arr = this.commands.get(command.name)!;
+		const names = commandNames(command);
+		const previous = this.registeredNames.get(command) ?? [];
 
-		if (!arr.includes(command)) arr.push(command);
+		// 以注册快照为准: 先把不再属于当前名字的旧索引摘掉。
+		// 这也覆盖了 name 被改成空数组/空串的情况 —— 否则旧键会永久残留。
+		for (const name of previous) {
+			if (!names.includes(name)) this.detach(name, command);
+		}
+
+		if (names.length === 0) {
+			logger.warn("注册指令失败: 指令名为空", command);
+			this.registeredNames.delete(command);
+			return;
+		}
+
+		for (const name of names) {
+			// 已在快照里的名字保持原有位置: 重复 register 不改变同名的执行顺序
+			if (previous.includes(name)) continue;
+
+			let arr = this.commands.get(name);
+			if (!arr) {
+				arr = [];
+				this.commands.set(name, arr);
+			}
+			if (!arr.includes(command)) arr.push(command);
+		}
+
+		// 记录实时快照(复制一份, 防止外部对原数组的后续修改影响我们)
+		this.registeredNames.set(command, names.slice());
 	}
 
 	/**
@@ -120,14 +189,28 @@ export class CommandManager {
 	 * 插件消息回调里吞掉 —— 全局指令表(服务插件)长期存活, 这种残留尤其明显。
 	 */
 	unregister(command: Command) {
-		if (!this.commands.has(command.name)) return; // 没数组的话直接返回
+		// 用注册快照而非当前 command.name: 注册后 name 可能已被改动,
+		// 按当前名字清理会把旧别名(如 `h`)漏在索引里。
+		const names = this.registeredNames.get(command);
+		if (!names) return; // 未通过 register 登记过, 无需清理
 
-		const arr = this.commands.get(command.name)!;
+		for (const name of names) this.detach(name, command);
+		this.registeredNames.delete(command);
+	}
 
-		let idx = arr.indexOf(command);
+	/**
+	 * 从某个名字的索引里摘除指令对象; 该名字下没有指令了就连键一起删。
+	 *
+	 * 删掉空数组的意义见 `unregister` 的注释: 空数组仍会让 `exec` “命中”这个名字。
+	 */
+	private detach(name: string, command: Command) {
+		const arr = this.commands.get(name);
+		if (!arr) return; // 没数组的话跳过
+
+		const idx = arr.indexOf(command);
 		if (idx === -1) return; // 未注册过, 防止 splice(-1, 1) 误删末尾
 		arr.splice(idx, 1);
 
-		if (arr.length === 0) this.commands.delete(command.name);
+		if (arr.length === 0) this.commands.delete(name);
 	}
 }

@@ -332,6 +332,11 @@ services/filter/public/page.js  -> 访问: /service/chirucat-filter/public/page.
 
 `exec(message)` 用全局指令表匹配消息; 传入纯文本时会以 `null` 作为回调的第一个参数(同普通上下文)。
 
+指令别名(把名字写成数组)在全局指令表里同样生效, 且全局限定与 Bot 指令互不干扰: 某个 Bot 自己的指令与全局指令可以同名, 命中时 Bot 指令优先生效, 不会两条一起跑。
+
+> [!NOTICE]
+> 别名指令的 `command.name` 是**数组**。在 `before.command.handle` 等拿得到 `command` 的地方判名字时, 不要直接写 `command.name === "xxx"`, 否则别名注册的指令永远匹配不上 —— 改为判断数组包含, 或取 `command.name[0]` 比主名。
+
 ## Hook
 
 ### hook对象
@@ -353,8 +358,10 @@ export default {
 		});
 
 		// 例: 拦截某个指令的执行
+		// 注意: command.name 可能是别名数组, 判名用 includes, 不要写 === "dangerous"
 		ctx.hook.register("before.command.handle", ({ message, command, args }) => {
-			if (command.name === "dangerous") return { cancel: true };
+			const name = Array.isArray(command.name) ? command.name : [command.name];
+			if (name.includes("dangerous")) return { cancel: true };
 		});
 	}
 };

@@ -28,6 +28,8 @@
     "check:core-api": "tsx scripts/check-core-api.ts",
     "check:hooks": "tsx scripts/check-hooks.ts",
     "check:hooks-e2e": "tsx scripts/check-hooks-e2e.ts",
+    "check:command-alias": "tsx scripts/check-command-alias.ts",
+    "check:command-parse": "tsx scripts/check-command-parse.ts",
     "check:settings": "tsx scripts/check-settings.ts && tsx scripts/check-settings-api.ts",
     "check:startup": "tsx scripts/check-startup-settings.ts",
     "check:plugin-manager": "tsx scripts/check-plugin-manager.ts",
