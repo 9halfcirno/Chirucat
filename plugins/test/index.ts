@@ -75,6 +75,22 @@ export default {
 				},
 			},
 
+			arg_type: {
+				feature: "argType",
+				handler: async (msg, args) => {
+					let lines: string[] = [];
+					lines.push(`参数列表:`);
+					let i = 0;
+					if (args.length > 1)
+						for (const arg of args.slice(1)) {
+							i++;
+							lines.push(`${i}. \`${typeof arg}\`: ${arg}`)
+						}
+					else lines.push(`没有后续参数可显示`)
+					msg.reply(lines.join("\n"));
+				},
+			},
+
 			permission: {
 				feature: "permission",
 				handler: async (msg) => {

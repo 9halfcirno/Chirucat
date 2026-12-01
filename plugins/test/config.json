@@ -32,6 +32,10 @@
 					"value": "media"
 				},
 				{
+					"label": "指令参数回显",
+					"value": "argType"
+				},
+				{
 					"label": "权限等级测试",
 					"value": "permission"
 				}
