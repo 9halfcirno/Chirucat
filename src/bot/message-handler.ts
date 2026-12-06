@@ -2,6 +2,8 @@ import { concatBlocks, type Message } from "../entity/message";
 import { getLogLevel, LOG_LEVELS } from "../utils/logger";
 import type { Bot } from "./bot";
 
+let globalLogMessage = true;
+
 /**
  * 消息处理链
  *
@@ -22,7 +24,7 @@ export class MessageHandler {
 			if (this.bot.core.hooks.dispatch("before.message.handle", msg)) return;
 
 			// 只有日志等级小于2时打印
-			if (LOG_LEVELS.indexOf(getLogLevel()) < 2) this._logMessage(msg);
+			if (LOG_LEVELS.indexOf(getLogLevel()) < 2 && globalLogMessage) this._logMessage(msg);
 
 			// 采集昵称供 WebUI 展示; 值变化才落盘, 与统计模块无关 (统计可关闭)
 			this.bot.core.profile?.touch(msg.sender.id, msg.sender.name);
@@ -63,4 +65,9 @@ export class MessageHandler {
 		this.bot.logger.log(str);
 		
 	}
+}
+
+
+export function updateGlobalLogMessageSetting(value: boolean) {
+	globalLogMessage = value;
 }

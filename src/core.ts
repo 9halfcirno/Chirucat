@@ -43,6 +43,7 @@ import {
 	type LoggingSettings,
 } from "./config/settings/domains/logging";
 import { CronManager } from "./utils/cron-manager";
+import { updateGlobalLogMessageSetting } from "./bot/message-handler";
 
 const logger = new Logger("Core")
 
@@ -230,7 +231,10 @@ export class Core {
 		this.settings.register<LoggingSettings>(LOGGING_DOMAIN_ID, {
 			schema: loggingSettings,
 			file: LOGGING_SETTINGS_FILE,
-			apply: (values) => { setLogLevel(values.level); },
+			apply: (values) => {
+				setLogLevel(values.level);
+				updateGlobalLogMessageSetting(values.logMessage)
+			},
 		});
 
 		// 损坏的值文件在载入时备份并重建, 真正失败(如备份写不了)仍不阻断其它域

@@ -11,6 +11,7 @@ export const LOGGING_SETTINGS_FILE = path.resolve(root, "configs", "logging.json
 /** 日志设置的形状 */
 export interface LoggingSettings extends Record<string, unknown> {
 	level: string;
+	logMessage: boolean;
 }
 
 /**
@@ -34,7 +35,14 @@ export const loggingSettings: ConfigRoot = {
 				{ label: "警告 (warn)", value: "warn" },
 				{ label: "错误 (error)", value: "error" },
 			],
-			desc: "低于该级别的日志不再进入控制台与日志页; 保存后立即生效",
+			desc: "低于该级别的日志不再进入控制台与日志页",
 		},
+		{
+			type: "switch",
+			id: "logMessage",
+			label: "打印接收到的消息",
+			default: true,
+			desc: "是否在日志中记录接收到的消息",
+		}
 	],
 };
