@@ -16,6 +16,7 @@ import { createConfigList } from "./config-editor.js"
 import { createDialogWindow } from "./dialog-window.js"
 import { createDotSwitch } from "./dot-switch.js"
 import { createIconButton } from "./icon-button.js"
+import { createMarkdownBody } from "./markdown.js"
 import toast from "../toast.js"
 
 /** 插件运行状态 -> 展示文案 (只有运行态: 开 / 关 / 切换中) */
@@ -157,6 +158,17 @@ export function createPluginCard(item, opts) {
 	name.textContent = item.name || item.id
 	name.title = item.id
 	cardHead.append(name)
+
+	// 只有有README.md的插件才展示介绍/说明
+	if (item.hasReadme) {
+		const readmeBtn = createIconButton("/img/icons/info.svg", () => {
+			opts.openReadme(item);
+		})
+		readmeBtn.classList.add("plugin-card-readme")
+		readmeBtn.title = "查看插件说明"
+		readmeBtn.setAttribute("aria-label", "查看插件说明")
+		cardHead.append(readmeBtn)
+	}
 
 	// 只有声明了配置定义的插件才给出配置入口
 	const configBtn = createIconButton("/img/icons/setting.svg", () => {
@@ -348,4 +360,43 @@ export function paintSwitch(swh, status, toggleable, hint) {
 
 	swh.title = label
 	swh.setAttribute("aria-label", label)
+}
+
+/**
+ * 插件README弹窗
+ *
+ * @param {object} opts
+ * @param {string} opts.title 弹窗标题
+ * @param {() => Promise<{ readme: string }>} opts.load 读取README
+ * @param {string} [opts.label] 提示与标题里使用的插件称谓(默认"插件")
+ * @returns {Promise<void>} 弹窗关闭后 resolve
+ */
+export async function openReadmeDialog(opts) {
+	const inner = document.createElement("div")
+	inner.className = "plugin-config"
+	const slot = document.createElement("div")
+	slot.append(createSpinner())
+	inner.append(slot)
+
+	const dialog = createDialogWindow(opts.title,
+		inner,
+		[{ name: "关闭", onclick: () => dialog.closeDialog() }],
+		{ cancelable: true, maximize: true }
+	)
+
+	document.body.append(dialog)
+
+
+	try {
+		const data = await opts.load()
+
+		const readme = createMarkdownBody(data.readme)
+		readme.classList.add("plugin-readme")
+
+		slot.replaceChildren(readme)
+
+	} catch (e) {
+		slot.replaceChildren(createError(`读取README失败: ${e.message}`))
+		return
+	}
 }

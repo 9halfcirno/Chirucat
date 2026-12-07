@@ -29,6 +29,7 @@
  * 由两个子类各自保留 `syncState` 外壳, 不统一时机。
  */
 import path from "node:path";
+import fs from "fs/promises";
 import { ConfigManager } from "../config/manager";
 import { readConfigDefine } from "../config/define";
 import type { ConfigRoot } from "../config/types";
@@ -52,6 +53,7 @@ export interface HostContextLike extends DisposableContext {
 export interface ManagedEntityLike<C> {
 	readonly id: string;
 	manifest: PluginManifest;
+	readme: string | null;
 	status: PluginStatus;
 	context: C | null;
 	module: PluginModule<C> | null;
@@ -298,6 +300,11 @@ export abstract class ManagedHostBase<
 			await existing?.context?.dispose();
 			const entity = this.createEntity(manifest, index);
 			await this.setupConfig(entity);
+			try {
+				entity.readme = await fs.readFile(path.resolve(manifest.path, "README.md"), "utf-8");
+			} catch(e) {
+				entity.readme = null;
+			}
 			registry.set(id, entity);
 		}
 

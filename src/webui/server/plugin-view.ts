@@ -31,6 +31,8 @@ export type ManagedViewBase = {
 	description: string | undefined;
 	/** 是否给出配置入口; 插件看装配结果, 服务插件看清单声明 */
 	hasConfig: boolean;
+	/** 是否有README.md文件 */
+	hasReadme: boolean;
 	/** 运行状态, 供前端显示徽章与开关 */
 	status: PluginViewStatus;
 };
@@ -43,7 +45,7 @@ export type ViewSource = {
 };
 
 /** 把清单与运行态投影成 WebUI 视图的共通部分 */
-export function toManagedView(entity: ViewSource, hasConfig: boolean): ManagedViewBase {
+export function toManagedView(entity: ViewSource, hasConfig: boolean, hasReadme: boolean): ManagedViewBase {
 	const manifest = entity.manifest;
 	return {
 		id: entity.id,
@@ -52,6 +54,7 @@ export function toManagedView(entity: ViewSource, hasConfig: boolean): ManagedVi
 		author: manifest.author,
 		description: manifest.description,
 		hasConfig,
+		hasReadme,
 		status: toViewStatus(entity.status),
 	};
 }
@@ -105,7 +108,7 @@ export function buildPluginViews(bot: Bot): PluginList {
 
 function toPluginView(plugin: Plugin): PluginView {
 	return {
-		...toManagedView(plugin, plugin.config !== null),
+		...toManagedView(plugin, plugin.config !== null, plugin.readme !== null),
 		type: plugin.type,
 		scope: plugin.scope,
 	};

@@ -39,6 +39,7 @@
 	<link rel="stylesheet" href="css/components/dot-switch.css">
 	<link rel="stylesheet" href="css/components/config-editor.css">
 	<link rel="stylesheet" href="css/components/charts.css">
+	<link rel="stylesheet" href="css/components/markdown.css">
 	<link rel="stylesheet" href="css/components/tooltip.css">
 	<link rel="stylesheet" href="css/overlay.css">
 	<link rel="stylesheet" href="css/toast.css">
@@ -117,6 +118,12 @@
 			<p id="login-error" class="login-error" hidden></p>
 		</form>
 	</div>
+	<script src="https://cdn.jsdelivr.net/npm/markdown-it/dist/markdown-it.min.js"></script>
+	<!-- 代码块着色: 只引核心库 (够用 30+ 常见语言), 配色不用官方主题 ——
+	     那些样式写死了十六进制色, 换皮肤就失配; css/components/markdown.css
+	     里有基于设计令牌的 .hljs-* 配色。 -->
+	<script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11/highlight.min.js"></script>
+
 </body>
 
 </html>

@@ -40,7 +40,7 @@ const LINKS = [
 ];
 
 /** 技术栈 (与 package.json 的依赖及前端实现一致) */
-const STACK = ["Node.js", "TypeScript", "Express", "better-sqlite3", "esbuild", "原生 SPA"];
+const STACK = ["Node.js", "TypeScript", "Express", "better-sqlite3", "esbuild", "原生 SPA", "markdown-it", "highlight.js"];
 
 /** 项目描述: 左栏的三段文字 */
 const DESCRIPTIONS = [

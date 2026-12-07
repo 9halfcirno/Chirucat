@@ -1,0 +1,375 @@
+/**
+ * Markdown 渲染内容 (markdown-it 输出)
+ *
+ * 用法: 任何承载 markdown-it 渲染结果的容器加 .markdown-body 即可。
+ * 当前接入点: 插件 README 弹窗 (js/spa/components/plugin-card.js)。
+ *
+ * 约定:
+ *   - markdown-it 走默认配置 (html: false / linkify: false), 所以这里只覆盖
+ *     CommonMark 会产出的标签: 标题 / 段落 / 链接 / 图片 / 列表 / 引用 /
+ *     行内代码 / 代码块 / 表格 / 分隔线。
+ *   - 只消费 themes/tokens.css 的令牌, 四套皮肤 (vsc / md3 / winui /
+ *     chirucat) 都能直接套用, 不写死任何颜色与结构尺寸。
+ *   - 标题的纵向间距用 em, 跟着正文字号缩放; 块级间距用 --sp-*, 与全站
+ *     4px 栅格对齐。
+ *   - 边界由主题负责: Chirucat 皮肤会给全局 table th 画自己的表头底色与
+ *     下边, 这里不与其对抗, 只提供最小可用的表格骨架。
+ */
+
+.markdown-body {
+	font-family: var(--font-ui);
+	font-size: var(--fs);
+	/* 长文阅读: 比 UI 默认行高 (--lh) 松一档 */
+	line-height: 1.7;
+	color: var(--fg);
+
+	/* 长 URL / 单词不撑破弹窗宽度 */
+	overflow-wrap: break-word;
+}
+
+/* 首尾不留空: 与容器边框之间的距离由外层 padding 决定 */
+.markdown-body > :first-child {
+	margin-top: 0;
+}
+
+.markdown-body > :last-child {
+	margin-bottom: 0;
+}
+
+/* ==================== 标题 ==================== */
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 {
+	margin: var(--sp-5) 0 var(--sp-2);
+	font-weight: 600;
+	line-height: 1.3;
+	color: var(--fg);
+}
+
+.markdown-body h1 {
+	font-size: 1.6em;
+}
+
+.markdown-body h2 {
+	font-size: 1.35em;
+}
+
+/* README 的一二级标题常用一条底线分段, 和正文形成层次 */
+.markdown-body h1,
+.markdown-body h2 {
+	padding-bottom: var(--sp-1);
+	border-bottom: 1px solid var(--border);
+}
+
+.markdown-body h3 {
+	font-size: 1.15em;
+}
+
+.markdown-body h4 {
+	font-size: 1em;
+}
+
+.markdown-body h5 {
+	font-size: 0.92em;
+	color: var(--fg-muted);
+}
+
+.markdown-body h6 {
+	font-size: 0.85em;
+	color: var(--fg-subtle);
+}
+
+/* ==================== 段落与行内元素 ==================== */
+
+.markdown-body p {
+	margin: 0 0 var(--sp-3);
+}
+
+.markdown-body a {
+	color: var(--accent);
+	text-decoration: none;
+	text-underline-offset: 2px;
+
+	transition: color var(--dur-fast) var(--ease);
+}
+
+.markdown-body a:hover {
+	color: var(--accent-hover);
+	text-decoration: underline;
+}
+
+.markdown-body a:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+	border-radius: var(--r-sm);
+}
+
+.markdown-body strong {
+	font-weight: 600;
+}
+
+.markdown-body em {
+	font-style: italic;
+}
+
+.markdown-body del {
+	color: var(--fg-muted);
+}
+
+/* ==================== 列表 ==================== */
+
+.markdown-body ul,
+.markdown-body ol {
+	margin: 0 0 var(--sp-3);
+	/* 1.8em 而非固定像素: 项目符号和正文缩进随字号一起走 */
+	padding-left: 1.8em;
+}
+
+.markdown-body li + li {
+	margin-top: var(--sp-1);
+}
+
+/* 嵌套列表紧贴父项, 不额外撑开一档行距 */
+.markdown-body li > ul,
+.markdown-body li > ol {
+	margin: var(--sp-1) 0 0;
+}
+
+/* 松列表 (项内是段落) 的段间距收紧, 否则列表会被拉得很散 */
+.markdown-body li > p {
+	margin: 0 0 var(--sp-1);
+}
+
+.markdown-body li > p:last-child {
+	margin-bottom: 0;
+}
+
+/* ==================== 引用 ==================== */
+
+.markdown-body blockquote {
+	margin: 0 0 var(--sp-3);
+	padding: var(--sp-1) var(--sp-3);
+	border-left: 3px solid var(--border-strong);
+	color: var(--fg-muted);
+}
+
+.markdown-body blockquote > :last-child {
+	margin-bottom: 0;
+}
+
+/* 嵌套引用: 外层已是弱化字色, 内层把竖线也降一档 */
+.markdown-body blockquote blockquote {
+	border-left-color: var(--border);
+}
+
+/* ==================== 代码 ==================== */
+
+.markdown-body code {
+	padding: 0.15em 0.4em;
+
+	font-family: var(--font-mono);
+	font-size: 0.9em;
+
+	color: var(--fg);
+	/* 用窗口底色而不是 --bg-active: winui 的交互层只有 2% 黑,
+	 * 行内代码会几乎看不见; 再补一圈 inset 边框兜住 chirucat 的白底。 */
+	background: var(--bg-app);
+	box-shadow: inset 0 0 0 1px var(--border);
+	border-radius: var(--r-sm);
+}
+
+/* 链接里的行内代码跟随链接色, 否则蓝链接里会夹一段灰字 */
+.markdown-body a code {
+	color: inherit;
+}
+
+.markdown-body pre {
+	margin: 0 0 var(--sp-3);
+	padding: var(--sp-3);
+	max-width: 100%;
+	/* 行宽超出时不撑破弹窗, 在块内横向滚动 */
+	overflow-x: auto;
+
+	font-family: var(--font-mono);
+	font-size: var(--fs-sm);
+	line-height: 1.55;
+	tab-size: 4;
+
+	background: var(--bg-app);
+	border: 1px solid var(--border);
+	border-radius: var(--r-md);
+}
+
+/* 代码块内的 code 不再叠加行内代码的底色与内边距 */
+.markdown-body pre code {
+	padding: 0;
+
+	font-size: inherit;
+	color: inherit;
+	background: none;
+	border: 0;
+	box-shadow: none;
+
+	white-space: pre;
+	overflow-wrap: normal;
+}
+
+/* ==================== 代码高亮 (highlight.js) ====================
+ * 不引入 hljs 官方主题: 那些 CSS 写死了十六进制色, 四套皮肤下必然失配。
+ * 这里把语法元素归到五组语义色上, 明暗档自动跟随皮肤。
+ *
+ * 着色借用 --type-* 三色 (适配器蓝 / 服务青绿 / 常规紫): 它们本来就是
+ * 为「小面积、可读的彩色标识」定义的, 明暗两档都已调过对比度。刻意不新增
+ * --code-* 令牌 —— 颜色令牌的增补会被 check:webui-theme 要求四套皮肤全部补齐。
+ *
+ * 类名对应 highlight.js v11; 若升级大版本要回来对一遍命名。 */
+
+/* 注释: 弱化 + 斜体, 与正文拉开层次 */
+.markdown-body .hljs-comment,
+.markdown-body .hljs-quote {
+	color: var(--fg-subtle);
+	font-style: italic;
+}
+
+/* 关键字 / 预处理器指令 / 模板标签 */
+.markdown-body .hljs-keyword,
+.markdown-body .hljs-doctag,
+.markdown-body .hljs-meta,
+.markdown-body .hljs-template-tag,
+.markdown-body .hljs-selector-tag {
+	color: var(--accent);
+}
+
+/* 字符串 / 字符 / 正则 / diff 新增行 */
+.markdown-body .hljs-string,
+.markdown-body .hljs-char,
+.markdown-body .hljs-regexp,
+.markdown-body .hljs-addition,
+.markdown-body .hljs-link {
+	color: var(--ok);
+}
+
+/* 数字 / 字面量 / 符号 / 列表项目符号 */
+.markdown-body .hljs-number,
+.markdown-body .hljs-literal,
+.markdown-body .hljs-symbol,
+.markdown-body .hljs-bullet {
+	color: var(--warn);
+}
+
+/* 函数名 / 标题 / 属性 / 标签名 / 选择器 —— title 组的类名形如
+ * "hljs-title function_" / "hljs-title class_"，单靠 .hljs-title 就能命中 */
+.markdown-body .hljs-title,
+.markdown-body .hljs-section,
+.markdown-body .hljs-name,
+.markdown-body .hljs-attr,
+.markdown-body .hljs-attribute,
+.markdown-body .hljs-property,
+.markdown-body .hljs-selector-id,
+.markdown-body .hljs-selector-class,
+.markdown-body .hljs-selector-attr,
+.markdown-body .hljs-selector-pseudo {
+	color: var(--type-service);
+}
+
+/* 类型 / 类名 / 内置对象: 比上面那组再区分一档 (类名要压过 .hljs-title) */
+.markdown-body .hljs-type,
+.markdown-body .hljs-built_in,
+.markdown-body .hljs-title.class_ {
+	color: var(--type-normal);
+}
+
+/* 变量 / 参数: 保持正文色, 靠周围的关键字与字符串分词就够 */
+.markdown-body .hljs-variable,
+.markdown-body .hljs-params {
+	color: var(--fg);
+}
+
+/* 运算符与标点: 弱化, 不跟标识符抢注意力 */
+.markdown-body .hljs-operator,
+.markdown-body .hljs-punctuation {
+	color: var(--fg-muted);
+}
+
+.markdown-body .hljs-deletion {
+	color: var(--danger);
+}
+
+.markdown-body .hljs-emphasis {
+	font-style: italic;
+}
+
+.markdown-body .hljs-strong {
+	font-weight: 600;
+}
+
+/* ==================== 表格 ==================== */
+
+/* display: block + max-content: 窄表不强行拉满, 宽表在自身内部横向滚动 */
+.markdown-body table {
+	display: block;
+	width: max-content;
+	max-width: 100%;
+	overflow-x: auto;
+
+	margin: 0 0 var(--sp-3);
+	border-collapse: collapse;
+	border-spacing: 0;
+
+	font-size: var(--fs-sm);
+}
+
+.markdown-body th,
+.markdown-body td {
+	padding: 6px var(--sp-3);
+	border: 1px solid var(--border);
+	text-align: left;
+}
+
+.markdown-body th {
+	font-weight: 600;
+	white-space: nowrap;
+	background: var(--bg-active);
+}
+
+/* 斑马纹用交互层的半透明色: 四套皮肤下都能自然融合 */
+.markdown-body tbody tr:nth-child(2n) {
+	background: var(--bg-hover);
+}
+
+/* ==================== 分隔线与图片 ==================== */
+
+.markdown-body hr {
+	height: 0;
+	margin: var(--sp-5) 0;
+	border: 0;
+	border-top: 1px solid var(--border);
+}
+
+.markdown-body img {
+	max-width: 100%;
+	height: auto;
+	border-radius: var(--r-sm);
+	vertical-align: middle;
+}
+
+/* ==================== 可折叠块 ====================
+ * markdown-it 默认 html: false, 不会产出这两个标签; 这里预先兜住
+ * 开启 html 选项后的渲染结果, 免得裸奔。 */
+
+.markdown-body details {
+	margin: 0 0 var(--sp-3);
+}
+
+.markdown-body summary {
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.markdown-body summary:hover {
+	color: var(--accent);
+}

@@ -51,6 +51,9 @@ export class ManagedEntity<
 	readonly id: string;
 	manifest: PluginManifest;
 
+	/** 插件README */
+	readme: string | null = null;
+
 	/** 配置 schema(定义文件里的控件定义), 未声明 manifest.config 时为 null */
 	configSchema: null | ConfigRoot = null;
 

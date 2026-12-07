@@ -14,7 +14,7 @@
  * 未运行的 Bot 也能扫出插件列表, 但插件只能在 Bot 运行时加载, 因此此时
  * 顶部给出提示, 且所有开关置为 disabled。
  */
-import { createError, createPluginSection, createSpinner, openConfigDialog, postJSON } from "../../../spa/components/plugin-card.js"
+import { createError, createPluginSection, createSpinner, openConfigDialog, openReadmeDialog, postJSON } from "../../../spa/components/plugin-card.js"
 import { createIconButton } from "../../../spa/components/icon-button.js"
 import toast from "../../../spa/toast.js"
 
@@ -91,6 +91,7 @@ export default {
 				toggleHint: `Bot ${bot.name || bot.id} 未运行, 无法启停插件`,
 				onToggle: togglePlugin,
 				onConfig: openConfig,
+				openReadme: openReadme,
 			}
 
 			body.replaceChildren(
@@ -147,6 +148,14 @@ export default {
 				label: "插件",
 				load: () => postJSON("/api/bot/plugin/config/get", { bot: bot.id, plugin: item.id }),
 				save: (config) => postJSON("/api/bot/plugin/config/update", { bot: bot.id, plugin: item.id, config }),
+			})
+		}
+
+		function openReadme(item) {
+			void openReadmeDialog({
+				title: `${item.name || item.id}的README`,
+				label: "插件",
+				load: () => postJSON("/api/bot/plugin/readme", { bot: bot.id, plugin: item.id }),
 			})
 		}
 

@@ -373,3 +373,27 @@
 	font-size: var(--fs-sm);
 	color: var(--fg-muted);
 }
+
+/* ==================== 插件README弹窗 ==================== */
+
+/* 类名由 plugin-card.js 挂在 spa/components/markdown.js 创建的
+ * .markdown-body 容器上。 */
+.plugin-readme {
+	box-sizing: border-box;
+	min-width: min(420px, 70vw);
+	padding: 6px 8px;
+}
+
+/* 宽屏限行宽。
+ * .dialog-window 是 width: fit-content，README 一长就会撑到接近整屏，
+ * 一行上百个汉字，读长段落时眼球要来回扫。52em 跟着 --fs 走（当前 13px
+ * 下约合 676px = 52 个汉字 / 104 个半角字符），是中文正文比较舒服的行宽，
+ * 两侧留白并居中。
+ * 窄屏不设上限: 可用宽度本来就小于这个值，直接占满即可，不需要分档处理 ——
+ * 640px 断点只是让这条规则在真正「读得宽」的屏幕上才生效。 */
+@media (min-width: 640px) {
+	.plugin-readme {
+		max-width: 52em;
+		margin-inline: auto;
+	}
+}
