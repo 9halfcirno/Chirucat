@@ -1,4 +1,6 @@
 import type Logger from "../../src/utils/logger";
+// BodyInit 不再是全局名(新版 @types/node 把它挪进了 undici-types), 显式导入
+import type { BodyInit } from "undici-types";
 import { QQApi, QQApiError } from "./api";
 import {
 	DEFAULT_UPLOAD_CONCURRENCY,

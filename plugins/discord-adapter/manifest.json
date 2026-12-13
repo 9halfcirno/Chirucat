@@ -1,0 +1,10 @@
+{
+	"id": "discord-adapter",
+	"version": "0.1.0",
+	"name": "Discord Adapter",
+	"author": "9halfcirno",
+	"description": "通过 Gateway WebSocket + REST API 接入 Discord",
+	"type": "adapter",
+	"main": "index.ts",
+	"config": "config.json"
+}

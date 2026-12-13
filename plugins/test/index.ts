@@ -45,7 +45,16 @@ export default {
 
 			delete: {
 				feature: "delete",
-				handler: async (msg) => {
+				handler: async (msg, args) => {
+					if (args[1] === "me") { // 撤回被引用的消息
+						let res = await msg.delete();
+						if (!res.success) {
+							msg.reply(`无法撤回: message.delete响应失败: ${res.code} ${res.error}`);
+						} else { 
+							msg.reply(`撤回成功`);
+						}
+						return;
+					}
 					const res = (await msg.reply(
 						`测试撤回: \n该消息将在 5s 后尝试撤回!`
 					)) as SendResult;

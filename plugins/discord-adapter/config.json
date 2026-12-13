@@ -1,0 +1,120 @@
+{
+	"controls": [
+		{
+			"type": "input",
+			"id": "token",
+			"label": "Bot Token",
+			"default": "",
+			"required": true,
+			"desc": "Discord 开发者门户 -> Bot 页面复制你的 Token, 修改后连接会自动重建"
+		},
+		{
+			"type": "checkbox",
+			"id": "intents",
+			"label": "Gateway Intents",
+			"items": [
+				{
+					"label": "GUILDS (服务器/频道结构)",
+					"value": "GUILDS"
+				},
+				{
+					"label": "GUILD_MESSAGES (服务器消息)",
+					"value": "GUILD_MESSAGES"
+				},
+				{
+					"label": "DIRECT_MESSAGES (私信)",
+					"value": "DIRECT_MESSAGES"
+				},
+				{
+					"label": "MESSAGE_CONTENT (消息内容)",
+					"value": "MESSAGE_CONTENT"
+				}
+			],
+			"default": [
+				"GUILDS",
+				"GUILD_MESSAGES",
+				"DIRECT_MESSAGES",
+				"MESSAGE_CONTENT"
+			],
+			"desc": "GUILD_MESSAGES 与 MESSAGE_CONTENT 是特权 Intent, 需先在开发者门户的 Bot 页面开启对应开关, 否则连接会被拒绝(4014)"
+		},
+		{
+			"type": "checkbox",
+			"id": "sessionTypes",
+			"label": "监听的消息类型",
+			"items": [
+				{
+					"label": "服务器频道",
+					"value": "channel"
+				},
+				{
+					"label": "私信",
+					"value": "private"
+				}
+			],
+			"default": [
+				"channel",
+				"private"
+			],
+			"desc": "只有勾选的类型才会被 dispatch 给框架"
+		},
+		{
+			"type": "switch",
+			"id": "ignoreSelf",
+			"label": "忽略自身发送的消息",
+			"default": true
+		},
+		{
+			"type": "switch",
+			"id": "reconnect",
+			"label": "断线自动重连",
+			"default": true
+		},
+		{
+			"type": "slider",
+			"id": "reconnectInterval",
+			"label": "重连间隔(ms)",
+			"min": 1000,
+			"max": 60000,
+			"step": 1000,
+			"default": 5000,
+			"visible": {
+				"op": "equal",
+				"ref": "reconnect",
+				"target": true
+			}
+		},
+		{
+			"type": "input",
+			"id": "apiBase",
+			"label": "REST API 地址",
+			"default": "https://discord.com/api/v10",
+			"desc": "一般保持默认; 在无法直连 Discord 的网络环境可换成反代地址"
+		},
+		{
+			"type": "input",
+			"id": "gatewayUrl",
+			"label": "Gateway 地址",
+			"default": "wss://gateway.discord.gg/?v=10&encoding=json",
+			"desc": "一般保持默认; 在无法直连 Discord 的网络环境可换成反代地址"
+		},
+		{
+			"type": "input",
+			"id": "proxyUrl",
+			"label": "HTTP(S) 代理",
+			"default": "",
+			"placeholder": "http://127.0.0.1:7892",
+			"desc": "留空直连。Node 的 fetch/WebSocket 不会读系统代理, 无法直连 Discord 时在这里填代理地址(如 Clash 的混合端口), Gateway 与 REST 都会走它; 修改后连接自动重建"
+		},
+		{
+			"type": "slider",
+			"id": "sendTimeout",
+			"label": "发送超时(ms)",
+			"min": 10000,
+			"max": 600000,
+			"step": 10000,
+			"default": 60000,
+			"desc": "等待 Discord REST 接口响应的上限, 主要影响大文件上传"
+		}
+	]
+}
