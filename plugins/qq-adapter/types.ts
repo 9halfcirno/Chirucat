@@ -151,6 +151,24 @@ export interface QQInteractionData {
 	[key: string]: unknown;
 }
 
+/**
+ * 群成员事件(GROUP_MEMBER_ADD / GROUP_MEMBER_REMOVE)的 d 字段
+ *
+ * 单人单事件, 只带脱敏 openid: 没有昵称、没有操作者, 也不区分
+ * 主动退群与被移出 —— 这些信息在协议里一律缺省, 不编造。
+ */
+export interface QQGroupMemberEventData {
+	/** 群 openid */
+	group_openid?: string;
+	/** 变更成员的群成员 openid */
+	member_openid?: string;
+	/** 变更成员的用户 openid, 可能缺失 */
+	user_openid?: string;
+	/** 平台时间戳(Unix 秒) */
+	timestamp?: number;
+	[key: string]: unknown;
+}
+
 /** 消息发送目标: 群聊或单聊 */
 export interface QQSendTarget {
 	type: "group" | "private";

@@ -57,6 +57,17 @@ export interface DiscordGuild {
 	[key: string]: unknown;
 }
 
+/** 成员事件(GUILD_MEMBER_ADD / GUILD_MEMBER_REMOVE)的载荷(裁剪) */
+export interface DiscordGuildMemberData {
+	guild_id?: string;
+	user?: DiscordUser;
+	/** 服务器昵称 */
+	nick?: string | null;
+	/** 加入时间(ISO8601), 仅 GUILD_MEMBER_ADD 携带 */
+	joined_at?: string;
+	[key: string]: unknown;
+}
+
 /** Discord 消息对象(裁剪) */
 export interface DiscordMessage {
 	id: string;

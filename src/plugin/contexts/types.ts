@@ -4,6 +4,7 @@ import type { Command, CommandParseOptions } from "../../command/types";
 import type { Hooks } from "../../hooks/types";
 import type { Interaction } from "../../entity/interaction";
 import type { Message } from "../../entity/message";
+import type { Notice, NoticeEvent, NoticeEventOf, NoticeEventType } from "../../entity/notice";
 import type { ActionResponses, BotActions } from "../../protocols/actions";
 import type { BotEventMeta, BotEvents } from "../../protocols/events";
 import type { SessionType } from "../../entity/session";
@@ -33,6 +34,33 @@ export type InteractionCallbackEntry = {
 	matcher: InteractionMatcher;
 	handler: PluginInteractionCallback;
 };
+
+export type PluginNoticeCallback<E extends NoticeEvent = NoticeEvent> = (notice: Notice<E>) => unknown;
+
+/** 通知匹配器: 返回 true 表示该通知交给对应处理器 */
+export type NoticeMatcher = (notice: Notice) => boolean;
+
+/** 一条通知回调: 匹配器 + 处理器, 按注册顺序触发 */
+export type NoticeCallbackEntry = {
+	matcher: NoticeMatcher;
+	handler: PluginNoticeCallback;
+};
+
+/**
+ * 通知(成员/会话生命周期事件)回调注册API
+ *
+ * 通知没有消息体, 无法像消息一样按文本匹配; 路由粒度是事件类型。
+ * `on` 会把回调参数收窄到对应事件形状: 订阅 `member.remove` 后,
+ * `notice.event.reason` 可直接访问。
+ */
+export interface PluginNoticeAPI {
+	/** 订阅指定类型的通知, 事件形状随类型收窄 */
+	on<E extends NoticeEventType>(type: E, handler: PluginNoticeCallback<NoticeEventOf<E>>): void;
+	/** 全量接收: 任何通知都会触发, 事件形状由插件自行按 event.type 判别 */
+	all(handler: PluginNoticeCallback): void;
+	/** 自定义匹配 */
+	match(predicate: NoticeMatcher, handler: PluginNoticeCallback): void;
+}
 
 /**
  * 交互(按钮点击)回调注册API

@@ -54,6 +54,11 @@ export class ChannelCache {
 		return channel ? `${guild} # ${channel}` : guild;
 	}
 
+	/** 服务器名; 未缓存(登录后新加入的服务器要等 GUILD_CREATE)时为空串 */
+	guildName(guildId: string): string {
+		return this.guilds.get(guildId) ?? "";
+	}
+
 	clear(): void {
 		this.channels.clear();
 		this.channelGuilds.clear();

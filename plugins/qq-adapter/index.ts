@@ -139,7 +139,7 @@ class QQAdapter {
 			// 不进被动窗口; 这里只武装 ACK 兜底定时器(裸UUID),
 			// 超时前无人 respond 则自动 ACK 成功态
 			this.armAckFallback(event.interactionId);
-		} else if (event.messageId) {
+		} else if ("messageId" in event && event.messageId) {
 			this.passiveWindow.remember(event.messageId, parseMessageTime(event.source?.timestamp));
 		}
 

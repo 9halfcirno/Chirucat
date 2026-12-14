@@ -18,6 +18,10 @@
 					"value": "GUILDS"
 				},
 				{
+					"label": "GUILD_MEMBERS (成员增减, 特权)",
+					"value": "GUILD_MEMBERS"
+				},
+				{
 					"label": "GUILD_MESSAGES (服务器消息)",
 					"value": "GUILD_MESSAGES"
 				},
@@ -32,11 +36,12 @@
 			],
 			"default": [
 				"GUILDS",
+				"GUILD_MEMBERS",
 				"GUILD_MESSAGES",
 				"DIRECT_MESSAGES",
 				"MESSAGE_CONTENT"
 			],
-			"desc": "GUILD_MESSAGES 与 MESSAGE_CONTENT 是特权 Intent, 需先在开发者门户的 Bot 页面开启对应开关, 否则连接会被拒绝(4014)"
+			"desc": "GUILD_MEMBERS / GUILD_MESSAGES / MESSAGE_CONTENT 是特权 Intent, 需先在开发者门户的 Bot 页面开启对应开关(Server Members Intent / Message Content Intent), 否则连接会被拒绝(4014); 成员加入/退出通知依赖 GUILD_MEMBERS"
 		},
 		{
 			"type": "checkbox",

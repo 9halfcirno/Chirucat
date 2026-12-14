@@ -1,23 +1,34 @@
 import type { MessageCreateEvent } from "../../src/protocols/event/message";
 import type { InteractionCreateEvent } from "../../src/protocols/event/interaction";
+import type { MemberAddEvent, MemberRemoveEvent } from "../../src/protocols/event/member";
+import type { SessionAddEvent, SessionRemoveEvent } from "../../src/protocols/event/session";
 import type { BotEvents } from "../../src/protocols/events";
 import type { SessionType } from "../../src/entity/session";
 import { blocksToText, parseDiscordMessage, stripLeadingSelfMention, type DiscordCodecDeps, displayName } from "./codec";
 import { PLATFORM } from "./constants";
-import type { DiscordInteraction, DiscordMessage } from "./types";
+import type { DiscordGuildMemberData, DiscordInteraction, DiscordMessage } from "./types";
 
 /**
  * 平台事件 -> 框架事件
  *
  * Discord 的 Gateway dispatch 种类极多(reaction/typing/member/...), 框架协议
- * 当前建模了消息与按钮交互, 这里映射 `MESSAGE_CREATE` 与 `INTERACTION_CREATE`
- * (仅 type=3 MESSAGE_COMPONENT); 其余类型走逃生舱(`dispatchPlatformEvent`)
- * 原样转发, 由 `isModelledDispatch` 区分。
+ * 当前建模了消息、按钮交互与成员/会话通知, 这里映射 `MESSAGE_CREATE`、
+ * `INTERACTION_CREATE`(仅 type=3 MESSAGE_COMPONENT)与
+ * `GUILD_MEMBER_ADD` / `GUILD_MEMBER_REMOVE`; 其余类型走逃生舱
+ * (`dispatchPlatformEvent`)原样转发, 由 `isModelledDispatch` 区分。
  *
  * 关于 `MESSAGE_DELETE`: 框架的 `message.delete` 事件要求 `operatorId`(谁撤的),
  * 而 Discord 的该事件只给 message_id/channel_id, 不带操作者。按适配器开发准则
  * ("必填字段给不出时丢弃该事件, 而不是派发残缺事件"), 这里不派发,
  * 也不从逃生舱二次转发 —— 等协议放宽该字段后再接入。
+ *
+ * 关于成员事件的语义:
+ * - Discord 的成员归属单位是服务器(guild), 因此成员通知的会话定位到 guild
+ *   而不是具体频道(`sessionType: "channel"`, 会话id为 guild id);
+ * - `GUILD_MEMBER_ADD/REMOVE` 的 user 等于 Bot 自身时, 映射为 `session.add` /
+ *   `session.remove`(bot 加入服务器/离开或被移出), 不产生成员通知;
+ * - REMOVE 不区分主动退出/被踢/封禁(要查审计日志), `reason` 缺省;
+ * - ADD 载荷不带邀请者, `operatorId` 缺省。
  */
 
 /** 事件构建所需的上下文 */
@@ -30,6 +41,8 @@ export interface DiscordEventContext {
 	selfId: string | null;
 	/** 组装会话显示名(由频道缓存提供) */
 	sessionName: (guildId: string | null, channelId: string) => string;
+	/** 服务器名(由频道缓存提供; 未缓存时为空串) */
+	guildName: (guildId: string) => string;
 	/** 事件过滤配置 */
 	options: DiscordEventOptions;
 }
@@ -51,7 +64,10 @@ export interface DiscordEventOptions {
  * 字段, 见文件头注释)全部原样转发。
  */
 export function isModelledDispatch(type: string): boolean {
-	return type === "MESSAGE_CREATE" || type === "INTERACTION_CREATE";
+	return type === "MESSAGE_CREATE"
+		|| type === "INTERACTION_CREATE"
+		|| type === "GUILD_MEMBER_ADD"
+		|| type === "GUILD_MEMBER_REMOVE";
 }
 
 /**
@@ -60,10 +76,13 @@ export function isModelledDispatch(type: string): boolean {
  */
 export function buildDiscordEvent(
 	type: string,
-	data: DiscordMessage | DiscordInteraction,
+	data: DiscordMessage | DiscordInteraction | DiscordGuildMemberData,
 	ctx: DiscordEventContext
 ): BotEvents | null {
 	if (type === "INTERACTION_CREATE") return buildInteractionCreate(data as DiscordInteraction, ctx);
+	if (type === "GUILD_MEMBER_ADD" || type === "GUILD_MEMBER_REMOVE") {
+		return buildMemberNotice(type, data as DiscordGuildMemberData, ctx);
+	}
 	if (type !== "MESSAGE_CREATE") return null;
 	return buildMessageCreate(data as DiscordMessage, ctx);
 }
@@ -195,6 +214,70 @@ function buildInteractionCreate(data: DiscordInteraction, ctx: DiscordEventConte
 	// 交互所在消息 Discord 恒有; 理论上缺失时不填(未知)
 	if (messageId) event.messageId = messageId;
 
+	return event;
+}
+
+// -------------------- member.add / member.remove / session.add / session.remove --------------------
+
+/**
+ * 构造成员/会话通知事件(`GUILD_MEMBER_ADD` / `GUILD_MEMBER_REMOVE`)
+ *
+ * 成员归属单位是服务器(guild): 会话定位到 guild(`sessionType: "channel"`,
+ * 会话id为 guild id), 成员通知与频道级消息会话是两个不同的框架会话。
+ * 变更用户等于 Bot 自身时映射为会话通知(`session.add` / `session.remove`)。
+ */
+function buildMemberNotice(
+	type: "GUILD_MEMBER_ADD" | "GUILD_MEMBER_REMOVE",
+	data: DiscordGuildMemberData,
+	ctx: DiscordEventContext
+): BotEvents | null {
+	const guildId = typeof data.guild_id === "string" && data.guild_id ? data.guild_id : "";
+	if (!guildId) return null;
+
+	const user = data.user ?? null;
+	const userPlatformId = typeof user?.id === "string" && user.id ? user.id : "";
+	if (!userPlatformId) return null;
+
+	// 成员通知随频道会话一起受 sessionTypes 过滤
+	if (!ctx.options.sessionTypes.includes("channel")) return null;
+
+	const isSelf = ctx.selfId !== null && userPlatformId === ctx.selfId;
+	const sessionId = ctx.resolveSessionId("channel", guildId);
+	const time = type === "GUILD_MEMBER_ADD" ? parseTime(data.joined_at) : Date.now();
+
+	if (isSelf) {
+		const base = {
+			sessionType: "channel" as const,
+			sessionId,
+			sessionName: ctx.guildName(guildId),
+			time,
+			platform: PLATFORM,
+			source: data
+		};
+		return type === "GUILD_MEMBER_ADD"
+			? { type: "session.add", ...base }
+			: { type: "session.remove", ...base };
+	}
+
+	const base = {
+		memberId: ctx.codec.resolveUserId(userPlatformId),
+		sessionType: "channel" as const,
+		sessionId,
+		time,
+		platform: PLATFORM,
+		source: data
+	};
+
+	if (type === "GUILD_MEMBER_ADD") {
+		const event: MemberAddEvent = { type: "member.add", ...base };
+		const name = displayName(user) ?? undefined;
+		if (name) event.memberName = name;
+		return event;
+	}
+
+	const event: MemberRemoveEvent = { type: "member.remove", ...base };
+	const name = displayName(user) ?? undefined;
+	if (name) event.memberName = name;
 	return event;
 }
 

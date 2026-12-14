@@ -48,10 +48,11 @@ export const MSG_TYPE_MEDIA = 7;
 /**
  * 订阅的网关事件意图位
  *
+ * `1 << 24` 即 `GROUP_MEMBER_EVENT`(群成员增减);
  * `1 << 25` 即 `GROUP_AND_C2C_EVENT`(群聊与单聊消息);
  * `1 << 26` 即 `INTERACTION`(互动事件, 按钮点击等)。新增事件类别时在此按位或。
  */
-export const INTENTS = (1 << 25) | (1 << 26);
+export const INTENTS = (1 << 24) | (1 << 25) | (1 << 26);
 
 /**
  * 指令回调类互动的 ACK 超时(ms)

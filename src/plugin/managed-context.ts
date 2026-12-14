@@ -22,6 +22,7 @@ import type { Command } from "../command/types";
 import type { ConfigManager } from "../config/manager";
 import { Message } from "../entity/message";
 import { Interaction } from "../entity/interaction";
+import { Notice } from "../entity/notice";
 import { StateError } from "../errors/state-error";
 import type { BotEventMeta } from "../protocols/events";
 import type { CronManager } from "../utils/cron-manager";
@@ -33,10 +34,12 @@ import { FileSystemAPI } from "./contexts/apis/fs";
 import { InteractionAPI } from "./contexts/apis/interaction";
 import { KVStore } from "./contexts/apis/kv";
 import { MessageAPI } from "./contexts/apis/message";
+import { NoticeAPI } from "./contexts/apis/notice";
 import { PluginMemory } from "./contexts/apis/memory";
 import type {
 	InteractionCallbackEntry,
 	MessageCallbackEntry,
+	NoticeCallbackEntry,
 	PlatformEventCallback,
 	PluginCommandAPI,
 	PluginConfigAPI,
@@ -46,6 +49,7 @@ import type {
 	PluginKVAPI,
 	PluginMemoryAPI,
 	PluginMessageAPI,
+	PluginNoticeAPI,
 	ReadonlyFsAPI,
 } from "./contexts/types";
 import type { PluginExports } from "./exports";
@@ -93,6 +97,8 @@ export abstract class ManagedContextBase {
 	message: PluginMessageAPI;
 	/** 交互(按钮点击)回调注册入口, 组织风格与 message 一致 */
 	interaction: PluginInteractionAPI;
+	/** 通知(成员/会话生命周期)回调注册入口, 组织风格与 message 一致 */
+	notice: PluginNoticeAPI;
 	fs: PluginFileSystemAPI;
 	/** 插件代码根目录的只读文件访问 */
 	plugin: ReadonlyFsAPI;
@@ -125,6 +131,8 @@ export abstract class ManagedContextBase {
 
 	private _onInteractionCallback: InteractionCallbackEntry[] = [];
 
+	private _onNoticeCallback: NoticeCallbackEntry[] = [];
+
 	/** 平台原生事件订阅: 适配器插件id -> 回调 (释放时清空) */
 	private readonly _platformEventSubs = new Map<string, PlatformEventCallback[]>();
 
@@ -147,6 +155,9 @@ export abstract class ManagedContextBase {
 		});
 		this.interaction = new InteractionAPI((entry) => {
 			this._onInteractionCallback.push(entry);
+		});
+		this.notice = new NoticeAPI((entry) => {
+			this._onNoticeCallback.push(entry);
 		});
 
 		this.fs = new FileSystemAPI(options.storageRoot);
@@ -257,6 +268,27 @@ export abstract class ManagedContextBase {
 	}
 
 	/**
+	 * 触发本上下文的通知回调: 按注册顺序依次匹配, 错误不阻断后续, 期约不等待
+	 * @param n 框架通知实体
+	 */
+	handleNotice(n: Notice) {
+		if (this._disposed) return;
+
+		for (const entry of this._onNoticeCallback) {
+			try {
+				if (!entry.matcher(n)) continue;
+				const result = entry.handler(n);
+				if (result instanceof Promise) {
+					// 期约同步抛出, 不等待; 仅吞掉 rejection 防止 unhandledRejection
+					result.catch((e) => this.logger.error(`${this._label} notice callback error:`, e));
+				}
+			} catch (e) {
+				this.logger.error(`${this._label} notice callback error:`, e);
+			}
+		}
+	}
+
+	/**
 	 * 订阅某适配器派发的平台原生事件(逃生舱)
 	 *
 	 * 只收 `adapterId` 派发的事件; 重复登记同一处理器会被忽略 ——
@@ -317,6 +349,7 @@ export abstract class ManagedContextBase {
 
 		this._onMessageCallback = [];
 		this._onInteractionCallback = [];
+		this._onNoticeCallback = [];
 		this._platformEventSubs.clear();
 		for (const command of this._commands) {
 			this._commandsRegistry.unregister(command);

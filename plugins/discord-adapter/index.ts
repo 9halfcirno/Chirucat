@@ -106,6 +106,7 @@ class DiscordAdapter {
 			resolveSessionId: (type, platformId) => ctx.session.get(PLATFORM, type, platformId),
 			selfId: this.gateway.selfPlatformId,
 			sessionName: (guildId, channelId) => this.cache.sessionName(guildId, channelId),
+			guildName: (guildId) => this.cache.guildName(guildId),
 			options: {
 				sessionTypes: this.readSessionTypes(),
 				ignoreSelf: readBoolean(ctx, "ignoreSelf", true)
@@ -237,6 +238,9 @@ class DiscordAdapter {
 function readIntents(ctx: AdapterContext): number {
 	const INTENT_VALUES: Record<string, number> = {
 		GUILDS: 1 << 0,
+		// 特权 intent: 需要在开发者门户开启 Server Members Intent,
+		// 否则连接会被 4014 拒绝(致命关闭码, 见 constants.ts)
+		GUILD_MEMBERS: 1 << 1,
 		GUILD_MESSAGES: 1 << 9,
 		DIRECT_MESSAGES: 1 << 12,
 		MESSAGE_CONTENT: 1 << 15

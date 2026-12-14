@@ -1,4 +1,6 @@
 import type { MessageCreateEvent, MessageDeleteEvent } from "../../src/protocols/event/message";
+import type { MemberAddEvent, MemberRemoveEvent } from "../../src/protocols/event/member";
+import type { SessionAddEvent, SessionRemoveEvent } from "../../src/protocols/event/session";
 import type { BotEvents } from "../../src/protocols/events";
 import type { SessionType } from "../../src/entity/session";
 import { blocksToText, parseMessage, segmentsToParsed, stripLeadingSelfMention, type Ob11CodecDeps } from "./codec";
@@ -14,11 +16,17 @@ import type { OneBotEvent, OneBotMessageEvent, OneBotMessageGet, OneBotNoticeEve
  * 分拣规则:
  * - `message` / `message_sent` -> `message.create`
  * - `notice` 中的撤回类通知 -> `message.delete`
+ * - `notice` 中的 `group_increase` / `group_decrease` -> `member.add` / `member.remove`;
+ *   变更成员是 Bot 自身时映射为会话通知(`session.add` / `session.remove`)
  *
  * 撤回事件由本适配器承担: OneBot11 会下发撤回通知, 而官方 QQBot 接口没有对应事件。
- * 成员增减(`group_increase` / `group_decrease`)也属于 notice, 但框架协议里
- * `member.add` / `member.remove` 仍是 alpha 且未纳入 `BotEvents` —— 等协议放出来,
- * 往 {@link RECALL_ROUTES} 旁边补一张同构的路由表即可。
+ *
+ * 成员通知的语义边界(OneBot11 标准字段的能给的都给, 给不了的缺省):
+ * - 群通知不带昵称: `memberName` 仅用见过的昵称缓存兜底(真实见过的数据),
+ *   没见过就缺省, 不拿平台 id 冒充昵称;
+ * - `group_decrease` 按 `sub_type` 区分退出方式: `leave` -> leave,
+ *   `kick` -> kick; `kick_me` 表示 Bot 被踢, 映射为 `session.remove`;
+ * - `group_increase` 中 Bot 自身进群(`user_id` 等于 selfId)映射为 `session.add`。
  */
 
 /** 事件构建所需的上下文 */
@@ -65,7 +73,9 @@ export function isUnmodelledEvent(event: OneBotEvent): boolean {
 	if (postType === "message" || postType === "message_sent") return false;
 	if (postType === "notice") {
 		const noticeType = (event as { notice_type?: unknown }).notice_type;
-		return typeof noticeType === "string" && RECALL_ROUTES[noticeType] === undefined;
+		if (typeof noticeType !== "string") return true;
+		// 已建模的 notice(撤回类 + 成员增减)只有框架事件一条路
+		return RECALL_ROUTES[noticeType] === undefined && MEMBER_ROUTES[noticeType] === undefined;
 	}
 	return true;
 }
@@ -245,9 +255,20 @@ export const RECALL_ROUTES: Record<string, RecallRoute> = {
 function buildNoticeEvent(data: OneBotNoticeEvent, ctx: Ob11EventContext): BotEvents | null {
 	const noticeType = data.notice_type ?? "";
 
-	const route = RECALL_ROUTES[noticeType];
-	if (!route) return null;
+	const recallRoute = RECALL_ROUTES[noticeType];
+	if (recallRoute) return buildRecallEvent(data, recallRoute, ctx);
 
+	const memberRoute = MEMBER_ROUTES[noticeType];
+	if (memberRoute) return buildMemberNoticeEvent(data, memberRoute, ctx);
+
+	return null;
+}
+
+function buildRecallEvent(
+	data: OneBotNoticeEvent,
+	route: RecallRoute,
+	ctx: Ob11EventContext
+): MessageDeleteEvent | null {
 	const messageId = data.message_id;
 	if (messageId === undefined || messageId === null) return null;
 
@@ -279,5 +300,117 @@ function buildNoticeEvent(data: OneBotNoticeEvent, ctx: Ob11EventContext): BotEv
 		source: data
 	};
 
+	return event;
+}
+
+// -------------------- member.add / member.remove / session.add / session.remove --------------------
+
+/** 一类成员通知的解析规则 */
+interface MemberRoute {
+	/** 取变更成员平台 id */
+	userId: (notice: OneBotNoticeEvent) => string | number | undefined;
+	/** 取操作者平台 id(邀请者/执行者), 可能缺省 */
+	operatorId: (notice: OneBotNoticeEvent) => string | number | undefined;
+	/** 退出方式(仅 decrease): 按 sub_type 判别 */
+	reason: (notice: OneBotNoticeEvent) => MemberRemoveEvent["reason"] | undefined;
+}
+
+/**
+ * 成员通知路由表: 键为 `notice_type`
+ *
+ * `group_increase` / `group_decrease` 是标准事件; 变更成员是 Bot 自身时
+ * 不走本表产成员通知, 而是映射为会话通知(见 buildMemberNoticeEvent)。
+ */
+export const MEMBER_ROUTES: Record<string, MemberRoute> = {
+	group_increase: {
+		userId: (notice) => notice.user_id,
+		operatorId: (notice) => notice.operator_id,
+		reason: () => undefined
+	},
+	group_decrease: {
+		userId: (notice) => notice.user_id,
+		operatorId: (notice) => notice.operator_id,
+		reason: (notice) => notice.sub_type === "kick"
+			? "kick"
+			: notice.sub_type === "leave" ? "leave" : undefined
+	}
+};
+
+function buildMemberNoticeEvent(
+	data: OneBotNoticeEvent,
+	route: MemberRoute,
+	ctx: Ob11EventContext
+): BotEvents | null {
+	// 成员通知只存在于群聊
+	if (!ctx.options.sessionTypes.includes("group")) return null;
+
+	const rawGroupId = data.group_id;
+	if (rawGroupId === undefined || rawGroupId === null) return null;
+
+	const rawUserId = route.userId(data);
+	if (rawUserId === undefined || rawUserId === null) return null;
+
+	const time = typeof data.time === "number" ? data.time * 1000 : Date.now();
+	const isSelf = ctx.selfId !== null && String(rawUserId) === ctx.selfId;
+
+	if (isSelf) {
+		// Bot 自身进出群: 会话生命周期通知, 不产生成员通知
+		const sessionBase = {
+			sessionType: "group" as const,
+			sessionId: ctx.resolveSessionId("group", String(rawGroupId)),
+			time,
+			platform: PLATFORM,
+			source: data
+		};
+
+		if (data.notice_type === "group_increase") {
+			const added: SessionAddEvent = { type: "session.add", ...sessionBase };
+			const rawOperatorId = route.operatorId(data);
+			if (rawOperatorId !== undefined && rawOperatorId !== null) {
+				added.operatorId = ctx.codec.resolveUserId(String(rawOperatorId));
+			}
+			return added;
+		}
+
+		const removed: SessionRemoveEvent = { type: "session.remove", ...sessionBase };
+		// kick_me 被踢; leave 自己退出; 其余(实现差异)缺省表示未知
+		const removeReason = data.sub_type === "kick_me"
+			? "kick"
+			: data.sub_type === "leave" ? "leave" : undefined;
+		if (removeReason) removed.reason = removeReason;
+		return removed;
+	}
+
+	const userPlatformId = String(rawUserId);
+	const base = {
+		memberId: ctx.codec.resolveUserId(userPlatformId),
+		sessionType: "group" as const,
+		sessionId: ctx.resolveSessionId("group", String(rawGroupId)),
+		time,
+		platform: PLATFORM,
+		source: data
+	};
+
+	// 群通知不带昵称: 仅当昵称缓存里有见过的真实昵称时才填, 不拿平台 id 冒充
+	const cachedName = ctx.identities.get(userPlatformId);
+
+	if (data.notice_type === "group_increase") {
+		const event: MemberAddEvent = { type: "member.add", ...base };
+		if (cachedName) event.memberName = cachedName;
+		const rawOperatorId = route.operatorId(data);
+		if (rawOperatorId !== undefined && rawOperatorId !== null) {
+			event.operatorId = ctx.codec.resolveUserId(String(rawOperatorId));
+		}
+		return event;
+	}
+
+	const event: MemberRemoveEvent = { type: "member.remove", ...base };
+	const removeReason = route.reason(data);
+	if (removeReason) event.reason = removeReason;
+	if (cachedName) event.memberName = cachedName;
+	const rawOperatorId = route.operatorId(data);
+	if (rawOperatorId !== undefined && rawOperatorId !== null) {
+		event.operatorId = ctx.codec.resolveUserId(String(rawOperatorId));
+	}
 	return event;
 }

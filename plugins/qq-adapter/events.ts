@@ -1,11 +1,12 @@
 import type { MessageCreateEvent, MessageQuote } from "../../src/protocols/event/message";
 import type { InteractionCreateEvent } from "../../src/protocols/event/interaction";
+import type { MemberAddEvent, MemberRemoveEvent } from "../../src/protocols/event/member";
 import type { BotEvents } from "../../src/protocols/events";
 import type { MessageBlockReceive } from "../../src/protocols/message-block";
 import type { SessionType } from "../../src/entity/session";
 import { attachmentsToBlocks, parseContent, stripBotMention } from "./codec";
 import { PLATFORM } from "./config";
-import type { QQInteractionData, QQMessageData, QQUser, QQWebSocketPayload } from "./types";
+import type { QQGroupMemberEventData, QQInteractionData, QQMessageData, QQUser, QQWebSocketPayload } from "./types";
 
 /**
  * 平台事件 -> 框架事件
@@ -94,6 +95,13 @@ export function buildQQEvent(payload: QQWebSocketPayload, deps: QQEventDeps): Bo
 		// 被动回复凭证就是这种带前缀形态, 不能裸 UUID
 		const envelopeId = payload.id || (data.id ? `${t}:${data.id}` : undefined);
 		return buildInteractionCreate(data, deps, envelopeId);
+	}
+
+	// 群成员增减走独立解析分支: 单人单事件, 结构与消息事件无关
+	if (t === "GROUP_MEMBER_ADD" || t === "GROUP_MEMBER_REMOVE") {
+		const data = payload.d as QQGroupMemberEventData | undefined;
+		if (!data || typeof data !== "object") return null;
+		return buildMemberEvent(t, data, deps);
 	}
 
 	const route = MESSAGE_ROUTES[t];
@@ -240,6 +248,52 @@ export function buildInteractionCreate(
 	if (resolved.message_id) event.messageId = resolved.message_id;
 
 	return event;
+}
+
+/**
+ * 构造成员增减事件(`GROUP_MEMBER_ADD` / `GROUP_MEMBER_REMOVE`)
+ *
+ * QQ 的群成员事件是单人单事件, 且只带脱敏 openid:
+ * - 没有昵称 -> `memberName` 缺省
+ * - 没有操作者字段 -> `operatorId` 缺省
+ * - 不区分主动退群与被移出 -> `reason` 缺省
+ *
+ * 另外, QQ 开放平台没有"Bot 被拉进群/被移出群"类事件,
+ * 因此本适配器不产生 `session.add` / `session.remove`。
+ *
+ * @param t 网关事件类型
+ * @param data 平台事件数据
+ * @param deps 平台标识转换能力
+ * @returns 事件对象; 缺少群或成员 openid 时为 `null`(残缺事件, 按协议约定丢弃)
+ */
+export function buildMemberEvent(
+	t: "GROUP_MEMBER_ADD" | "GROUP_MEMBER_REMOVE",
+	data: QQGroupMemberEventData,
+	deps: QQEventDeps
+): MemberAddEvent | MemberRemoveEvent | null {
+	const sessionPlatformId = data.group_openid;
+	if (!sessionPlatformId) return null;
+
+	const memberPlatformId = data.member_openid || data.user_openid;
+	if (!memberPlatformId) return null;
+
+	// 平台时间戳是 Unix 秒, 转毫秒; 取不到或非法时退化为本地接收时间
+	const ts = Number(data.timestamp);
+	const time = Number.isFinite(ts) && ts > 0 ? ts * 1000 : Date.now();
+
+	const base = {
+		memberId: deps.resolveUserId(memberPlatformId),
+		sessionType: "group" as const,
+		sessionId: deps.resolveSessionId("group", sessionPlatformId),
+		time,
+		platform: PLATFORM,
+		source: data
+	};
+
+	if (t === "GROUP_MEMBER_ADD") {
+		return { type: "member.add", ...base };
+	}
+	return { type: "member.remove", ...base };
 }
 
 /**

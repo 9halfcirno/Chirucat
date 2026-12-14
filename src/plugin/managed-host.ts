@@ -36,6 +36,7 @@ import type { ConfigRoot } from "../config/types";
 import { deepEqual } from "../config/store";
 import type { Interaction } from "../entity/interaction";
 import type { Message } from "../entity/message";
+import type { Notice } from "../entity/notice";
 import { StateError } from "../errors/state-error";
 import type { BotEventMeta } from "../protocols/events";
 import { dfs } from "../utils/dfs";
@@ -44,10 +45,11 @@ import { readManifests } from "./manifest";
 import type { DisposableContext } from "./managed-entity";
 import type { PluginManifest, PluginModule, PluginStatus } from "./types";
 
-/** 宿主对运行上下文的要求: 可释放、可派发消息/交互与平台原生事件 */
+/** 宿主对运行上下文的要求: 可释放、可派发消息/交互/通知与平台原生事件 */
 export interface HostContextLike extends DisposableContext {
 	handleMessage(msg: Message): void;
 	handleInteraction(i: Interaction): void;
+	handleNotice(n: Notice): void;
 	handlePlatformEvent(event: Record<string, any>, meta: BotEventMeta): void;
 }
 
@@ -453,6 +455,13 @@ export abstract class ManagedHostBase<
 	handleInteraction(i: Interaction): void {
 		for (const entity of this.enabledEntities()) {
 			entity.context?.handleInteraction(i);
+		}
+	}
+
+	/** 将通知(成员/会话生命周期)派发给所有已启用实体 */
+	handleNotice(n: Notice): void {
+		for (const entity of this.enabledEntities()) {
+			entity.context?.handleNotice(n);
 		}
 	}
 

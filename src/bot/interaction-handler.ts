@@ -35,7 +35,7 @@ export class InteractionHandler {
 		try {
 			const sinfo = this.bot.core.session?.query(i.session.id);
 			this.bot.logger.log(
-				`[互][${i.platform} ${i.session.type}:${i.session.name}(${sinfo?.id || "unknown"})]\n` +
+				`[交互][${i.platform} ${i.session.type}:${i.session.name}(${sinfo?.id || "unknown"})]\n` +
 				`<${i.sender.name}(${i.sender.id})> 组件 ${i.componentId}: ${i.data}`
 			);
 		} catch (e) {
