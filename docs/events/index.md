@@ -22,3 +22,4 @@
 - [`BotEvent`](event.md): 所有事件的通用结构
 - [`MessageCreateEvent`](message-create.md): 用户向会话发送了一条新消息, 对应事件类型`message.create`
 - [`MessageDeleteEvent`](message-delete.md): 用户撤回了一条消息, 对应事件类型`message.delete`
+- [`InteractionCreateEvent`](interaction-create.md): 用户点击了消息上的交互组件(按钮), 对应事件类型`interaction.create`
