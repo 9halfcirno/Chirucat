@@ -32,6 +32,10 @@
 					"value": "media"
 				},
 				{
+					"label": "按钮交互",
+					"value": "button"
+				},
+				{
 					"label": "指令参数回显",
 					"value": "argType"
 				},
@@ -43,7 +47,8 @@
 			"default": [
 				"reply",
 				"delete",
-				"media"
+				"media",
+				"button"
 			],
 			"desc": "控制test指令的启用功能"
 		},

@@ -1,5 +1,6 @@
 import type { AdapterContext } from "../../src/plugin/contexts/adapter-context";
 import type { ActionResponses, BotActions } from "../../src/protocols/actions";
+import type { ButtonRow } from "../../src/protocols/button";
 import type { ActionErrorCode } from "../../src/protocols/errors";
 import type { SessionType } from "../../src/entity/session";
 import type Logger from "../../src/utils/logger";
@@ -8,6 +9,46 @@ import { renderBlocks, type SendableBlock } from "./codec";
 import { MEDIA_EXTENSIONS, MAX_MEDIA_DOWNLOAD_BYTES, PLATFORM } from "./constants";
 import type { DiscordRest } from "./rest";
 import { DiscordRestError } from "./rest";
+
+/**
+ * 互动ACK去重
+ *
+ * Discord 要求互动必须在 3 秒内回应, 显式 respond 与兜底 ACK(见适配器 index
+ * 的兜底定时器)会竞争同一个互动, 这里统一收口。条目带时间戳惰性过期, 覆盖到
+ * 分钟级以吸收迟到的重复 respond。
+ */
+export class InteractionAckManager {
+	/** 互动id -> 标记时间(ms) */
+	private claimed = new Map<string, number>();
+	/** 标记保留时长: 过这个时间的标记视为可回收(互动凭证本身 15 分钟失效) */
+	private static TTL = 60_000;
+
+	has(id: string): boolean {
+		const at = this.claimed.get(id);
+		if (at === undefined) return false;
+		if (Date.now() - at > InteractionAckManager.TTL) {
+			this.claimed.delete(id);
+			return false;
+		}
+		return true;
+	}
+
+	/** 标记为已回应; 已存在时返回 false */
+	claim(id: string): boolean {
+		if (this.has(id)) return false;
+		this.claimed.set(id, Date.now());
+		return true;
+	}
+
+	/** 释放标记, 允许后续重试(如网络失败后兜底定时器接管) */
+	release(id: string): void {
+		this.claimed.delete(id);
+	}
+
+	destroy(): void {
+		this.claimed.clear();
+	}
+}
 
 /**
  * Bot 动作 -> Discord REST API
@@ -24,6 +65,8 @@ export interface DiscordActionDeps {
 	logger: Logger;
 	/** 读取发送动作的超时(ms); 每次发送时重新读取, 配置改动无需重载插件 */
 	getSendTimeout: () => number;
+	/** 互动ACK去重: 显式 respond 与兜底 ACK 的竞争收口 */
+	ack: InteractionAckManager;
 }
 
 /** 源事件的 extra */
@@ -60,6 +103,49 @@ function errorMessage(e: unknown): string {
 /** 收窄可发送的会话类型(Discord 只有频道文本与私信) */
 function isSendableSessionType(type: SessionType): type is "channel" | "private" {
 	return type === "channel" || type === "private";
+}
+
+/** Discord 按钮样式码: 1 Primary / 2 Secondary / 3 Success / 4 Danger / 5 Link */
+const BUTTON_STYLE = { primary: 1, secondary: 2, success: 3, danger: 4, link: 5 } as const;
+
+/** 组件行数与每行组件数上限(Discord: 5×5) */
+const BUTTON_ROWS_LIMIT = 5;
+const BUTTONS_PER_ROW_LIMIT = 5;
+
+/**
+ * 把框架按钮行映射为 Discord components(ActionRow[])
+ *
+ * URL 按钮为 Link 样式(style 5, 必须带 url 且不产生交互回调), 回传值按钮的
+ * custom_id 即路由键。按钮 extra 逃生舱并入组件对象(如 disabled/emoji)。
+ *
+ * @returns components 字段; 无有效按钮时为 undefined
+ */
+export function renderComponents(rows: ButtonRow[] | undefined): Record<string, unknown>[] | undefined {
+	if (!rows?.length) return undefined;
+
+	const components = rows.slice(0, BUTTON_ROWS_LIMIT).map((row) => ({
+		type: 1,
+		components: row.buttons.slice(0, BUTTONS_PER_ROW_LIMIT).map((button): Record<string, unknown> | null => {
+			const extra = (button.extra ?? {}) as Record<string, unknown>;
+
+			// URL 按钮: Link 样式, 跳转不回调
+			if (button.url) {
+				return { ...extra, type: 2, style: BUTTON_STYLE.link, label: button.label, url: button.url };
+			}
+			// 无行为按钮丢弃
+			if (!button.data) return null;
+
+			return {
+				...extra,
+				type: 2,
+				style: BUTTON_STYLE[button.style ?? "secondary"],
+				label: button.label,
+				custom_id: button.data
+			};
+		}).filter(Boolean)
+	})).filter((row) => row.components.length > 0);
+
+	return components.length ? components : undefined;
 }
 
 /**
@@ -154,6 +240,10 @@ const handleMessageSend: DiscordActionHandler<"message.send"> = async (action, _
 		const payload: Record<string, unknown> = { content };
 		if (messageReference) payload.message_reference = messageReference;
 
+		// 按钮挂载: bot token 发送可直接带 components(无需 webhook 的 with_components)
+		const components = renderComponents(action.buttons);
+		if (components) payload.components = components;
+
 		let res: { id?: string };
 
 		if (files.length > 0) {
@@ -224,10 +314,110 @@ const handleMessageDelete: DiscordActionHandler<"message.delete"> = async (actio
 	}
 };
 
+/**
+ * message.update
+ *
+ * 整体替换消息正文; buttons 不传时整个不带 components 字段(平台语义为保持
+ * 原按钮不变)。更新不支持重传附件: 媒体块降级为正文链接(与发送的下载失败
+ * 降级一致)。
+ */
+const handleMessageUpdate: DiscordActionHandler<"message.update"> = async (action, _extra, deps) => {
+	const resolved = resolveTarget(deps.ctx, action.session);
+	if (!resolved.ok) {
+		deps.logger.error(`更新消息失败: ${resolved.error}`);
+		return { success: false, error: resolved.error, code: resolved.code };
+	}
+
+	const components = renderComponents(action.buttons);
+
+	let content = "";
+	if (typeof action.message === "string") {
+		content = action.message;
+	} else {
+		const rendered = renderBlocks(
+			action.message as SendableBlock[],
+			{
+				resolveUserId: (platformId) => deps.ctx.user.get(PLATFORM, platformId),
+				resolvePlatformId: (userId) => {
+					const info = deps.ctx.user.query(userId);
+					return info?.platform === PLATFORM ? info.id : null;
+				}
+			},
+			(type) => MEDIA_EXTENSIONS[type] ?? "bin"
+		);
+		content = rendered.content;
+		// 更新不重传附件: URL 媒体降级为正文链接
+		for (const url of rendered.pendingUrls) {
+			content += (content ? "\n" : "") + url;
+		}
+	}
+
+	if (!content.trim() && !components) {
+		return { success: false, code: "PARAMS_INVALID", error: "Empty update" };
+	}
+
+	const payload: Record<string, unknown> = { content };
+	if (components) payload.components = components;
+
+	try {
+		await deps.rest.request(
+			"PATCH",
+			`/channels/${resolved.target.id}/messages/${action.id}`,
+			{ json: payload, timeoutMs: deps.getSendTimeout() }
+		);
+		return { success: true };
+	} catch (e) {
+		const msg = errorMessage(e);
+		const code: ActionErrorCode = e instanceof DiscordRestError ? e.code : "PLATFORM_ERROR";
+		deps.logger.error(`更新消息失败: ${msg}`);
+		return { success: false, code, error: msg };
+	}
+};
+
+/**
+ * interaction.respond
+ *
+ * ACK 一条互动(按钮点击)。带文案时回可见消息(callback type 4), 仅状态时静默
+ * ACK(type 6 DEFERRED_UPDATE_MESSAGE, 用户端无任何可见反馈); failure 且无文案
+ * 时回一条"操作失败"。互动凭证 token 来自源事件的 extra(interaction_token)。
+ */
+const handleInteractionRespond: DiscordActionHandler<"interaction.respond"> = async (action, extra, deps) => {
+	const token = typeof extra?.interaction_token === "string" ? extra.interaction_token : "";
+	if (!token) {
+		return { success: false, error: "缺少互动凭证(interaction_token), 无法回应互动", code: "PARAMS_INVALID" };
+	}
+
+	if (!deps.ack.claim(action.id)) return { success: true };
+
+	const body = action.text
+		? { type: 4, data: { content: action.text } }
+		: action.status === "failure"
+			? { type: 4, data: { content: "操作失败" } }
+			: { type: 6 };
+
+	try {
+		await deps.rest.request(
+			"POST",
+			`/interactions/${action.id}/${token}/callback`,
+			{ json: body, timeoutMs: deps.getSendTimeout() }
+		);
+		return { success: true };
+	} catch (e) {
+		// 回应失败: 释放标记, 让兜底定时器或后续重试接管
+		deps.ack.release(action.id);
+		const msg = errorMessage(e);
+		const code: ActionErrorCode = e instanceof DiscordRestError ? e.code : "PLATFORM_ERROR";
+		deps.logger.error(`响应互动失败: ${msg}`);
+		return { success: false, code, error: msg };
+	}
+};
+
 /** 全部动作实现 */
 export const DISCORD_ACTIONS: DiscordActionHandlers = {
 	"message.send": handleMessageSend,
-	"message.delete": handleMessageDelete
+	"message.delete": handleMessageDelete,
+	"message.update": handleMessageUpdate,
+	"interaction.respond": handleInteractionRespond
 };
 
 /**
@@ -289,5 +479,7 @@ function extensionOf(url: string): string {
 export function registerDiscordActions(router: ActionRouter): ActionRouter {
 	router.register("message.send", DISCORD_ACTIONS["message.send"]);
 	router.register("message.delete", DISCORD_ACTIONS["message.delete"]);
+	router.register("message.update", DISCORD_ACTIONS["message.update"]);
+	router.register("interaction.respond", DISCORD_ACTIONS["interaction.respond"]);
 	return router;
 }

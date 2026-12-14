@@ -1,16 +1,18 @@
 import type { MessageCreateEvent } from "../../src/protocols/event/message";
+import type { InteractionCreateEvent } from "../../src/protocols/event/interaction";
 import type { BotEvents } from "../../src/protocols/events";
 import type { SessionType } from "../../src/entity/session";
 import { blocksToText, parseDiscordMessage, stripLeadingSelfMention, type DiscordCodecDeps, displayName } from "./codec";
 import { PLATFORM } from "./constants";
-import type { DiscordMessage } from "./types";
+import type { DiscordInteraction, DiscordMessage } from "./types";
 
 /**
  * 平台事件 -> 框架事件
  *
  * Discord 的 Gateway dispatch 种类极多(reaction/typing/member/...), 框架协议
- * 当前只建模了消息, 因此这里只映射 `MESSAGE_CREATE`; 其余类型走逃生舱
- * (`dispatchPlatformEvent`)原样转发, 由 `isModelledDispatch` 区分。
+ * 当前建模了消息与按钮交互, 这里映射 `MESSAGE_CREATE` 与 `INTERACTION_CREATE`
+ * (仅 type=3 MESSAGE_COMPONENT); 其余类型走逃生舱(`dispatchPlatformEvent`)
+ * 原样转发, 由 `isModelledDispatch` 区分。
  *
  * 关于 `MESSAGE_DELETE`: 框架的 `message.delete` 事件要求 `operatorId`(谁撤的),
  * 而 Discord 的该事件只给 message_id/channel_id, 不带操作者。按适配器开发准则
@@ -43,13 +45,13 @@ export interface DiscordEventOptions {
 /**
  * 判断一个 dispatch 是否已被框架协议建模 —— 逃生舱转发边的判据。
  *
- * `MESSAGE_CREATE` 已建模: 只有框架事件一条路, 被过滤/缺字段丢弃时
- * 不该从逃生舱里漏出来二次现身。其余 dispatch(含 `MESSAGE_DELETE` ——
- * 框架虽然建模了 `message.delete`, 但 Discord 载荷缺操作者字段, 见文件头注释)
- * 全部原样转发。
+ * `MESSAGE_CREATE` 与 `INTERACTION_CREATE`(type=3) 已建模: 只有框架事件一条路,
+ * 被过滤/缺字段丢弃时不该从逃生舱里漏出来二次现身。其余 dispatch(含
+ * `MESSAGE_DELETE` —— 框架虽然建模了 `message.delete`, 但 Discord 载荷缺操作者
+ * 字段, 见文件头注释)全部原样转发。
  */
 export function isModelledDispatch(type: string): boolean {
-	return type === "MESSAGE_CREATE";
+	return type === "MESSAGE_CREATE" || type === "INTERACTION_CREATE";
 }
 
 /**
@@ -58,11 +60,12 @@ export function isModelledDispatch(type: string): boolean {
  */
 export function buildDiscordEvent(
 	type: string,
-	message: DiscordMessage,
+	data: DiscordMessage | DiscordInteraction,
 	ctx: DiscordEventContext
 ): BotEvents | null {
+	if (type === "INTERACTION_CREATE") return buildInteractionCreate(data as DiscordInteraction, ctx);
 	if (type !== "MESSAGE_CREATE") return null;
-	return buildMessageCreate(message, ctx);
+	return buildMessageCreate(data as DiscordMessage, ctx);
 }
 
 // -------------------- message.create --------------------
@@ -134,6 +137,63 @@ function buildMessageCreate(message: DiscordMessage, ctx: DiscordEventContext): 
 	// quote 可选字段: 没有引用就整个不填(exactOptionalPropertyTypes 下不能显式给 undefined)
 	const quote = buildQuote(message, ctx);
 	if (quote) event.quote = quote;
+
+	return event;
+}
+
+// -------------------- interaction.create --------------------
+
+/**
+ * 构造 `interaction.create` 事件(按钮点击, type=3 MESSAGE_COMPONENT)
+ *
+ * Discord 的按钮没有独立的回传值字段, 路由键就写在 custom_id 里, 因此事件的
+ * componentId 与 data 同值: 精确路由(on)与前缀路由(prefix)都能命中。
+ * 下拉菜单等其余组件未建模, 返回 null 走逃生舱。
+ * 互动凭证 token 放入 extra(interaction_token), 显式回应与兜底 ACK 都要用它。
+ */
+function buildInteractionCreate(data: DiscordInteraction, ctx: DiscordEventContext): BotEvents | null {
+	if (data.type !== 3 || data.data?.component_type !== 2) return null;
+
+	const interactionId = data.id;
+	const customId = data.data.custom_id;
+	const token = data.token;
+	if (!interactionId || !customId || !token) return null;
+
+	// 私信场景 guild_id 缺失; 群聊(服务器频道)必带
+	const guildId = typeof data.guild_id === "string" && data.guild_id ? data.guild_id : null;
+	const sessionType: SessionType = guildId === null ? "private" : "channel";
+	if (!ctx.options.sessionTypes.includes(sessionType)) return null;
+
+	const channelId = typeof data.channel_id === "string" ? data.channel_id : "";
+	if (!channelId) return null;
+
+	const senderPlatformId = data.member?.user?.id ?? data.user?.id ?? "";
+	if (!senderPlatformId) return null;
+
+	const messageId = data.message?.id;
+
+	const event: InteractionCreateEvent = {
+		type: "interaction.create",
+		interactionId,
+		componentId: customId,
+		data: customId,
+		senderId: ctx.codec.resolveUserId(senderPlatformId),
+		senderName: data.member?.nick ?? displayName(data.member?.user) ?? displayName(data.user) ?? senderPlatformId,
+		sessionType,
+		sessionId: ctx.resolveSessionId(sessionType, channelId),
+		sessionName: ctx.sessionName(guildId, channelId),
+		time: Date.now(),
+		platform: PLATFORM,
+		extra: {
+			interaction_id: interactionId,
+			interaction_token: token,
+			guild_id: guildId,
+			channel_id: channelId
+		},
+		source: data
+	};
+	// 交互所在消息 Discord 恒有; 理论上缺失时不填(未知)
+	if (messageId) event.messageId = messageId;
 
 	return event;
 }

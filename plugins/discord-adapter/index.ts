@@ -1,8 +1,8 @@
 import type { AdapterContext } from "../../src/plugin/contexts/adapter-context";
-import { ActionRouter, registerDiscordActions, type DiscordActionDeps } from "./actions";
+import { ActionRouter, InteractionAckManager, registerDiscordActions, type DiscordActionDeps } from "./actions";
 import { ChannelCache } from "./cache";
 import type { DiscordCodecDeps } from "./codec";
-import { DEFAULT_RECONNECT_INTERVAL, DEFAULT_SEND_TIMEOUT, DEFAULT_API_BASE, DEFAULT_GATEWAY_URL, MAX_SEND_TIMEOUT, PLATFORM } from "./constants";
+import { DEFAULT_RECONNECT_INTERVAL, DEFAULT_SEND_TIMEOUT, DEFAULT_API_BASE, DEFAULT_GATEWAY_URL, INTERACTION_ACK_TIMEOUT, MAX_SEND_TIMEOUT, PLATFORM } from "./constants";
 import { DiscordGateway } from "./gateway";
 import { buildDiscordEvent, isModelledDispatch, type DiscordEventContext } from "./events";
 import { ProxyPool } from "./proxy";
@@ -56,6 +56,10 @@ class DiscordAdapter {
 	private readonly actionDeps: DiscordActionDeps;
 	/** 代理调度器池: REST 与 Gateway 共用, 卸载时销毁 */
 	private readonly proxyPool = new ProxyPool();
+	/** 互动ACK去重: 显式 respond 与兜底 ACK 的竞争收口 */
+	private readonly ackManager = new InteractionAckManager();
+	/** 互动id -> 兜底 ACK 定时器与凭证 */
+	private readonly ackTimers = new Map<string, { token: string; timer: ReturnType<typeof setTimeout> }>();
 
 	constructor(ctx: AdapterContext) {
 		this.ctx = ctx;
@@ -92,7 +96,8 @@ class DiscordAdapter {
 			rest: this.rest,
 			logger,
 			// 每次发送时重新读取, 配置变更无需重载插件
-			getSendTimeout: () => readSendTimeout(ctx)
+			getSendTimeout: () => readSendTimeout(ctx),
+			ack: this.ackManager
 		};
 
 		// 事件构建的依赖(纯转换 + 缓存读取, 每次派发时组装)
@@ -133,6 +138,9 @@ class DiscordAdapter {
 	async stop(): Promise<void> {
 		this.gateway.stop();
 		this.cache.clear();
+		for (const entry of this.ackTimers.values()) clearTimeout(entry.timer);
+		this.ackTimers.clear();
+		this.ackManager.destroy();
 		await this.proxyPool.destroyAll();
 	}
 
@@ -192,7 +200,36 @@ class DiscordAdapter {
 			return;
 		}
 		if (!built) return;
+		// Discord 要求 3 秒内回应互动, 插件不保证调 ack(): 派发时武装兜底定时器
+		if (built.type === "interaction.create") {
+			const token = built.extra?.interaction_token;
+			if (typeof token === "string" && token) this.armAckFallback(built.interactionId, token);
+		}
 		this.ctx.bot.dispatch(built);
+	}
+
+	/**
+	 * 互动ACK兜底
+	 *
+	 * 超时前无人 respond(含失败释放的)则自动 ACK 成功态(type 6 静默, 用户端
+	 * 不出现"交互失败"提示)。
+	 */
+	private armAckFallback(interactionId: string, token: string): void {
+		if (this.ackTimers.has(interactionId)) return;
+		const timer = setTimeout(() => {
+			this.ackTimers.delete(interactionId);
+			if (this.ackManager.has(interactionId)) return;
+			this.ackManager.claim(interactionId);
+			this.rest.request("POST", `/interactions/${interactionId}/${token}/callback`, { json: { type: 6 } })
+				.catch((e) => {
+					// 兜底 ACK 也可能失败(网络/凭证过期): 释放标记让后续显式 respond 仍可尝试
+					this.ackManager.release(interactionId);
+					const msg = e instanceof Error ? e.message : String(e);
+					this.ctx.logger.warn(`互动 ${interactionId} 兜底ACK失败: ${msg}`);
+				});
+		}, INTERACTION_ACK_TIMEOUT);
+		timer.unref();
+		this.ackTimers.set(interactionId, { token, timer });
 	}
 }
 

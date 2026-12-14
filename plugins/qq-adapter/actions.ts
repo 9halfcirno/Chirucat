@@ -1,5 +1,6 @@
 import type { AdapterContext } from "../../src/plugin/contexts/adapter-context";
 import type { ActionResponses, BotActions } from "../../src/protocols/actions";
+import type { ButtonRow } from "../../src/protocols/button";
 import type { ActionErrorCode } from "../../src/protocols/errors";
 import type { MessageBlockSend } from "../../src/protocols/message-block";
 import type Logger from "../../src/utils/logger";
@@ -12,6 +13,7 @@ import { resolveFileName, toBuffer } from "./media";
 import type { PassiveReplyWindow } from "./passive-window";
 import type { MixedSegment } from "./send-router";
 import { isHttpUrl, planSend, renderMixedSegments } from "./send-router";
+import { TTLMap } from "./ttl-map";
 import type { QQSendTarget } from "./types";
 import type { MediaUploader } from "./uploader";
 
@@ -35,6 +37,8 @@ export interface QQActionDeps {
 	gate: SessionSendGate;
 	/** 被动回复窗口: 决定本次发送带不带 msg_id */
 	msgWindow: PassiveReplyWindow;
+	/** 互动ACK去重: 同一互动id只能回应一次(显式respond与兜底ACK竞争的收口) */
+	ack: InteractionAckManager;
 	/** 图片素材缓存: 图文混合消息的 markdown 内嵌走这条通道 */
 	imageCache: ImageMaterialCache;
 }
@@ -101,6 +105,110 @@ export class SessionSendGate {
 	}
 }
 
+/**
+ * 互动ACK去重
+ *
+ * 平台要求同一互动id只能回应一次, 而显式 respond 与兜底 ACK(见适配器 index
+ * 的兜底定时器)会竞争同一个互动。这里统一收口: claim 成功才允许实际调用平台
+ * 接口, 失败后 release 释放标记让后续重试接管。TTL 覆盖到分钟级, 吸收迟到的
+ * 重复 respond。
+ */
+export class InteractionAckManager {
+	private claimed = new TTLMap<string, boolean>();
+
+	has(id: string): boolean {
+		return this.claimed.has(id);
+	}
+
+	/** 标记为已回应; 已存在时返回 false */
+	claim(id: string): boolean {
+		if (this.claimed.has(id)) return false;
+		this.claimed.set(id, true, 60_000);
+		return true;
+	}
+
+	/** 释放标记, 允许后续重试(如网络失败后兜底定时器接管) */
+	release(id: string): void {
+		this.claimed.delete(id);
+	}
+
+	destroy(): void {
+		this.claimed.destroy();
+	}
+}
+
+/** 框架按钮的行数上限(QQ 键盘最多 5 行) */
+const BUTTON_ROWS_LIMIT = 5;
+/** 每行按钮数上限(QQ 每行最多 5 个) */
+const BUTTONS_PER_ROW_LIMIT = 5;
+
+/**
+ * QQ 按钮权限枚举
+ *
+ * 0=指定用户(specify_user_ids) 1=仅管理者 2=所有人 3=指定身份组(仅频道)。
+ * **permission 必须显式给**: 留空不是"所有人可点", 而是"谁也不许点"——按钮
+ * 渲染正常、点得下去, 客户端回一句"无权限操作"且没有任何错误码(真机实测,
+ * 最难查的一类失败)。因此这里默认 type=2(所有人), 需要限权时经按钮 extra
+ * 的 permission 逃生舱覆盖。
+ */
+const DEFAULT_BUTTON_PERMISSION = { type: 2 };
+
+/**
+ * 把框架按钮行映射为 QQ keyboard 结构
+ *
+ * QQ 的按钮必须挂在 markdown 消息(msg_type=2)的 keyboard 字段上。
+ * 按钮的 action.type 语义(真机实测): 0=打开链接, **1=回调(产生
+ * INTERACTION_CREATE)**, 2=at机器人把指令填进输入框(不产生回调)。
+ * 回传值按钮映射为 type=1 回调; URL 按钮映射为 type=0 跳转。
+ * 组件id用回传值兜底: QQ 回调事件的 button_id 与 button_data 一致, 插件按
+ * 任一路由都能命中。
+ * 平台特有参数(permission/click_limit/visited_label等)经按钮 extra 逃生舱
+ * 并入, 其中 permission 会覆盖这里的默认值。
+ *
+ * @returns keyboard 请求体字段; 无有效按钮时为 undefined
+ */
+export function buildKeyboard(rows: ButtonRow[] | undefined): Record<string, any> | undefined {
+	if (!rows?.length) return undefined;
+
+	const qqRows = rows.slice(0, BUTTON_ROWS_LIMIT).map((row, rowIndex) => ({
+		buttons: row.buttons.slice(0, BUTTONS_PER_ROW_LIMIT).map((button, colIndex): Record<string, any> | null => {
+			const extra = button.extra ?? {};
+			const { visited_label, permission, unsupport_tips, ...actionExtra } = extra as Record<string, any>;
+
+			// 无行为按钮(url 与 data 都没有)直接丢弃, 不算失败
+			if (button.data === undefined && !button.url) return null;
+
+			return {
+				id: button.data ?? `btn_${rowIndex}_${colIndex}`,
+				render_data: {
+					label: button.label,
+					// 官方标注必填; 未指定时保持按钮文字不变
+					visited_label: visited_label ?? button.label,
+					// QQ style: 0=灰线框 1=蓝线框; success/danger 无对应样式, 归入灰
+					style: button.style === "primary" ? 1 : 0
+				},
+				action: {
+					// type 1=回调(产生 INTERACTION_CREATE), type 0=打开链接;
+					// type 2 是"at机器人填指令"语义, 不产生回调, 不用于回传值按钮
+					...(button.data !== undefined
+						? { type: 1, data: button.data }
+						: { type: 0, data: button.url }),
+					// permission 必须显式给, 留空=谁也不许点(见 DEFAULT_BUTTON_PERMISSION)
+					permission: permission ?? DEFAULT_BUTTON_PERMISSION,
+					// 官方标注必填: 客户端版本过低时的 toast 文案
+					unsupport_tips: typeof unsupport_tips === "string" && unsupport_tips
+						? unsupport_tips
+						: "当前QQ版本不支持该操作",
+					...actionExtra
+				}
+			};
+		}).filter(Boolean)
+	})).filter(row => row.buttons.length > 0);
+
+	if (!qqRows.length) return undefined;
+	return { content: { rows: qqRows } };
+}
+
 /** 目标会话解析结果 */
 type TargetResult =
 	| { ok: true; target: QQSendTarget }
@@ -157,12 +265,22 @@ const PASSIVE_SEQ_LIMIT = 5;
 /**
  * 构造被动回复字段
  *
- * 源消息仍在窗口内才带 `msg_id`(被动回复, 不占主动消息限额);
- * 过期、没有 msg_id 或序号已超过 {@link PASSIVE_SEQ_LIMIT} 时返回空对象 ——
- * 不带 msg_id 的请求就是主动消息。
- * `msg_seq` 仅在真正被动回复时分配: 同一 msg_id 的多条回复需要互不相同的序号。
+ * 两种凭证, 二选一(官方口径):
+ * - `event_id`: 事件凭证(按钮回调等), 从事件最外层的id获取, 平台自行管理时效
+ *   (40034026 event_id已过期 / 40034027 该事件不支持回复消息);
+ * - `msg_id`: 消息凭证, 从消息事件的 d.id 获取, 60 分钟窗口(290s留余量)内有效。
+ *
+ * `msg_seq` 两种凭证都分配: 同一凭证的多条回复需要互不相同的序号,
+ * 否则触发 40054005 消息被去重。
  */
 function passiveRef(deps: QQActionDeps, extra: ActionExtra): Record<string, any> {
+	// 事件凭证优先: 互动(按钮回调)事件的被动回复只认 event_id
+	const eventId = extra?.event_id;
+	if (typeof eventId === "string" && eventId) {
+		const seq = deps.seq.next(extra);
+		return { event_id: eventId, ...(seq !== undefined ? { msg_seq: seq } : {}) };
+	}
+
 	const msgId = deps.msgWindow.pick(extra);
 	if (!msgId) return {};
 	const seq = deps.seq.next(extra);
@@ -183,13 +301,14 @@ function explainSendError(msg: string, passive: boolean): string {
 	return msg;
 }
 
-/** 发送一条文本(markdown)消息, msg_type=2 */
+/** 发送一条文本(markdown)消息, msg_type=2; keyboard 仅在此通道挂载 */
 async function sendText(
 	deps: QQActionDeps,
 	target: QQSendTarget,
 	content: string,
 	extra: ActionExtra,
-	msgRef: Record<string, any>
+	msgRef: Record<string, any>,
+	keyboard?: Record<string, any>
 ): Promise<ActionResponses["message.send"]> {
 	// 被动回复: 带上源事件的 msg_id, 否则会占用主动消息限额
 	const ref = passiveRef(deps, extra);
@@ -199,13 +318,17 @@ async function sendText(
 		const res = await deps.api.sendMessage(target, {
 			msg_type: MSG_TYPE_TEXT,
 			markdown: { content: safeContent },
+			// exactOptionalPropertyTypes: 不传时整个不写该字段
+			...(keyboard ? { keyboard } : {}),
 			...ref,
 			...msgRef
 		});
 		return sendSuccess(res.id, res.token);
 	} catch (e) {
-		const msg = explainSendError(errorMessage(e), ref.msg_id !== undefined);
-		deps.logger.error(`发送文本消息失败: ${msg}`);
+		const msg = explainSendError(errorMessage(e), ref.msg_id !== undefined || ref.event_id !== undefined);
+		// 被动凭证随错误一起打出: 40034024(msg_id无效) / 40034025~27(event_id)这类
+		// 失败要第一时间看到用的凭证形态
+		deps.logger.error(`发送文本消息失败(被动凭证: ${ref.msg_id ?? ref.event_id ?? "无"}): ${msg}`);
 		return { success: false, code: "UNKNOWN_ERROR", error: msg };
 	}
 }
@@ -251,7 +374,8 @@ async function trySendMixedMarkdown(
 	resolveMention: (uuid: string) => string | null,
 	maxImageHeight: number,
 	extra: ActionExtra,
-	msgRef: Record<string, any>
+	msgRef: Record<string, any>,
+	keyboard?: Record<string, any>
 ): Promise<ActionResponses["message.send"] | null> {
 	let markdown: string | null;
 	try {
@@ -290,7 +414,7 @@ async function trySendMixedMarkdown(
 		return null;
 	}
 
-	const result = await sendText(deps, target, markdown, extra, msgRef);
+	const result = await sendText(deps, target, markdown, extra, msgRef, keyboard);
 	if (result.success) return result;
 	deps.logger.warn("图文 markdown 发送失败, 回退为逐条发送");
 	return null;
@@ -317,8 +441,14 @@ const handleMessageSend: QQActionHandler<"message.send"> = async (action, extra,
 	// 引用消息: QQ 用 message_reference.message_id 承载
 	const msgRef = action.quote ? { message_reference: { message_id: action.quote } } : {};
 
+	// 按钮只挂在 markdown 文本通道上; 富媒体通道(msg_type=7)挂不了, 无正文时丢弃
+	const keyboard = buildKeyboard(action.buttons);
+	if (action.buttons?.length && !keyboard) {
+		deps.logger.warn("按钮配置为空或全部无效, 已丢弃");
+	}
+
 	if (typeof action.message === "string") {
-		return await sendText(deps, target, action.message, extra, msgRef);
+		return await sendText(deps, target, action.message, extra, msgRef, keyboard);
 	}
 
 	const { texts, media } = splitSendBlocks(action.message);
@@ -339,11 +469,11 @@ const handleMessageSend: QQActionHandler<"message.send"> = async (action, extra,
 		if (!content.trim()) {
 			return { success: false, code: "PARAMS_INVALID", error: "Empty message body" };
 		}
-		return await sendText(deps, target, content, extra, msgRef);
+		return await sendText(deps, target, content, extra, msgRef, keyboard);
 	}
 
 	if (plan.kind === "markdown-mixed") {
-		const mixed = await trySendMixedMarkdown(deps, target, action.message, resolveMention, maxImageHeight, extra, msgRef);
+		const mixed = await trySendMixedMarkdown(deps, target, action.message, resolveMention, maxImageHeight, extra, msgRef, keyboard);
 		if (mixed) return mixed;
 		// 回退: 继续走下方"先文本后媒体"的逐条路径
 	}
@@ -352,7 +482,7 @@ const handleMessageSend: QQActionHandler<"message.send"> = async (action, extra,
 	let primaryId: string | undefined;
 
 	if (content.trim()) {
-		const result = await sendText(deps, target, content, extra, msgRef);
+		const result = await sendText(deps, target, content, extra, msgRef, keyboard);
 		if (!result.success) return result;
 		primaryId = result.id;
 	}
@@ -373,6 +503,9 @@ const handleMessageSend: QQActionHandler<"message.send"> = async (action, extra,
 	}
 
 	if (primaryId) return sendSuccess(primaryId);
+
+	// 有按钮但本次发送全部是富媒体: QQ 按钮挂不上 msg_type=7, 按约定丢弃并发送正文
+	if (keyboard) deps.logger.warn("QQ按钮只能挂载在markdown文本消息上, 本次发送无正文, 按钮已丢弃");
 
 	return { success: false, code: "PARAMS_INVALID", error: "Empty message body" };
 };
@@ -395,10 +528,51 @@ const handleMessageDelete: QQActionHandler<"message.delete"> = async (action, _e
 	}
 };
 
+/**
+ * message.update
+ *
+ * QQ 官方机器人没有更新已发送消息的接口(按钮消息不可变), 直接声明能力边界,
+ * 让调用方降级(如另发一条新消息), 不假装成功。
+ */
+const handleMessageUpdate: QQActionHandler<"message.update"> = async () => {
+	return {
+		success: false,
+		error: "QQ 官方机器人不支持更新已发送消息, 请改为发送新消息",
+		code: "ACTION_UNSUPPORTED"
+	};
+};
+
+/**
+ * interaction.respond
+ *
+ * ACK 一条互动(按钮点击)。同一互动只能回应一次, 显式 respond 与兜底 ACK 都
+ * 经过 {@link InteractionAckManager} 去重; text 字段在QQ上不支持(仅状态码),
+ * 丢弃并记 debug 日志, 不算失败。
+ */
+const handleInteractionRespond: QQActionHandler<"interaction.respond"> = async (action, _extra, deps) => {
+	if (!deps.ack.claim(action.id)) return { success: true };
+
+	try {
+		await deps.api.respondInteraction(action.id, action.status === "failure" ? 1 : 0);
+		if (action.text) {
+			deps.logger.debug(`interaction.respond 的 text 在QQ平台不支持, 已丢弃: ${action.text}`);
+		}
+		return { success: true };
+	} catch (e) {
+		// 回应失败(网络/互动已过期): 释放标记, 让兜底定时器或后续重试接管
+		deps.ack.release(action.id);
+		const msg = errorMessage(e);
+		deps.logger.error(`响应互动失败: ${msg}`);
+		return { success: false, code: "PLATFORM_ERROR", error: msg };
+	}
+};
+
 /** 全部动作实现 */
 export const QQ_ACTIONS: QQActionHandlers = {
 	"message.send": handleMessageSend,
-	"message.delete": handleMessageDelete
+	"message.delete": handleMessageDelete,
+	"message.update": handleMessageUpdate,
+	"interaction.respond": handleInteractionRespond
 };
 
 /**
@@ -453,5 +627,7 @@ export class ActionRouter {
 export function registerQQActions(router: ActionRouter): ActionRouter {
 	router.register("message.send", QQ_ACTIONS["message.send"]);
 	router.register("message.delete", QQ_ACTIONS["message.delete"]);
+	router.register("message.update", QQ_ACTIONS["message.update"]);
+	router.register("interaction.respond", QQ_ACTIONS["interaction.respond"]);
 	return router;
 }

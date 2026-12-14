@@ -4,9 +4,11 @@ import { BotStateManager } from "./state-manager";
 import { SettingsDomain } from "../config/settings/manager";
 import { botSettings, botSettingsFile, type BotSettings } from "../config/settings/domains/bot";
 import { MessageHandler } from "./message-handler";
+import { InteractionHandler } from "./interaction-handler";
 import type { BotConfig } from "./types";
 import type { BotEventMeta, BotEvents } from "../protocols/events";
 import { EntityFactory } from "../entity/factory";
+import { Interaction } from "../entity/interaction";
 import type { Core } from "../core";
 import { CommandManager } from "../command/manager";
 import EventEmitter from "events";
@@ -28,6 +30,8 @@ export class Bot extends EventEmitter {
 	name: string | null = null;
 	path: string;
 	message = new MessageHandler(this);
+	/** 交互处理链: 按钮点击等组件交互, 无指令匹配环节 */
+	interaction = new InteractionHandler(this);
 	/**
 	 * 指令管理器: 构造时注入 Core 的 Hook 总线, 用于在指令执行前分发埋点。
 	 * 不能用字段初始化器: 字段初始化早于构造函数体, 那时 `this.core` 尚未赋值。
@@ -296,7 +300,9 @@ export class Bot extends EventEmitter {
 
 		const entity = EntityFactory.create(event, meta, this);
 		if (!entity) return;
-		if (entity.type === "message.create") {
+		if (entity instanceof Interaction) {
+			this.interaction.handle(entity);
+		} else {
 			this.message.handle(entity);
 		}
 	}

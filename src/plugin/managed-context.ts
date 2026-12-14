@@ -21,6 +21,7 @@ import type { CommandManager } from "../command/manager";
 import type { Command } from "../command/types";
 import type { ConfigManager } from "../config/manager";
 import { Message } from "../entity/message";
+import { Interaction } from "../entity/interaction";
 import { StateError } from "../errors/state-error";
 import type { BotEventMeta } from "../protocols/events";
 import type { CronManager } from "../utils/cron-manager";
@@ -29,16 +30,19 @@ import { root } from "../utils/root";
 import { PluginConfig } from "./contexts/apis/config";
 import { CronScope } from "./contexts/apis/cron";
 import { FileSystemAPI } from "./contexts/apis/fs";
+import { InteractionAPI } from "./contexts/apis/interaction";
 import { KVStore } from "./contexts/apis/kv";
 import { MessageAPI } from "./contexts/apis/message";
 import { PluginMemory } from "./contexts/apis/memory";
 import type {
+	InteractionCallbackEntry,
 	MessageCallbackEntry,
 	PlatformEventCallback,
 	PluginCommandAPI,
 	PluginConfigAPI,
 	PluginCronAPI,
 	PluginFileSystemAPI,
+	PluginInteractionAPI,
 	PluginKVAPI,
 	PluginMemoryAPI,
 	PluginMessageAPI,
@@ -87,6 +91,8 @@ export abstract class ManagedContextBase {
 
 	logger: Logger;
 	message: PluginMessageAPI;
+	/** 交互(按钮点击)回调注册入口, 组织风格与 message 一致 */
+	interaction: PluginInteractionAPI;
 	fs: PluginFileSystemAPI;
 	/** 插件代码根目录的只读文件访问 */
 	plugin: ReadonlyFsAPI;
@@ -117,6 +123,8 @@ export abstract class ManagedContextBase {
 
 	private _onMessageCallback: MessageCallbackEntry[] = [];
 
+	private _onInteractionCallback: InteractionCallbackEntry[] = [];
+
 	/** 平台原生事件订阅: 适配器插件id -> 回调 (释放时清空) */
 	private readonly _platformEventSubs = new Map<string, PlatformEventCallback[]>();
 
@@ -136,6 +144,9 @@ export abstract class ManagedContextBase {
 		);
 		this.message = new MessageAPI((entry) => {
 			this._onMessageCallback.push(entry);
+		});
+		this.interaction = new InteractionAPI((entry) => {
+			this._onInteractionCallback.push(entry);
 		});
 
 		this.fs = new FileSystemAPI(options.storageRoot);
@@ -225,6 +236,27 @@ export abstract class ManagedContextBase {
 	}
 
 	/**
+	 * 触发本上下文的交互回调: 按注册顺序依次匹配, 错误不阻断后续, 期约不等待
+	 * @param i 框架交互实体
+	 */
+	handleInteraction(i: Interaction) {
+		if (this._disposed) return;
+
+		for (const entry of this._onInteractionCallback) {
+			try {
+				if (!entry.matcher(i)) continue;
+				const result = entry.handler(i);
+				if (result instanceof Promise) {
+					// 期约同步抛出, 不等待; 仅吞掉 rejection 防止 unhandledRejection
+					result.catch((e) => this.logger.error(`${this._label} interaction callback error:`, e));
+				}
+			} catch (e) {
+				this.logger.error(`${this._label} interaction callback error:`, e);
+			}
+		}
+	}
+
+	/**
 	 * 订阅某适配器派发的平台原生事件(逃生舱)
 	 *
 	 * 只收 `adapterId` 派发的事件; 重复登记同一处理器会被忽略 ——
@@ -284,6 +316,7 @@ export abstract class ManagedContextBase {
 		this.releaseOwned();
 
 		this._onMessageCallback = [];
+		this._onInteractionCallback = [];
 		this._platformEventSubs.clear();
 		for (const command of this._commands) {
 			this._commandsRegistry.unregister(command);

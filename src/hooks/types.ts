@@ -1,6 +1,7 @@
 import type { Bot } from "../bot/bot";
 import type { Command, CommandArgs } from "../command/types";
 import type { Core } from "../core";
+import type { Interaction } from "../entity/interaction";
 import type { Message } from "../entity/message";
 import type { Plugin } from "../plugin/plugin";
 import type { Service } from "../plugin/services/service";
@@ -71,6 +72,8 @@ export type BeforeHooks = {
 
 	/** 消息处理之前, 传入已构造的Message对象 */
 	"before.message.handle": HookCallback<Message>;
+	/** 交互(按钮点击)处理之前, 传入已构造的Interaction对象 */
+	"before.interaction.handle": HookCallback<Interaction>;
 	/** 指令处理之前, 传入命中的指令执行上下文 */
 	"before.command.handle": HookCallback<HookCommandContext>;
 

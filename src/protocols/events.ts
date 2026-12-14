@@ -1,4 +1,5 @@
 import type { BotEvent } from "./event/event";
+import type { InteractionCreateEvent } from "./event/interaction";
 import type { MessageCreateEvent, MessageDeleteEvent } from "./event/message";
 
 /**
@@ -11,6 +12,7 @@ export type BotEventMeta = {
 	bot: string;
 }
 
-export type BotEvents = 
+export type BotEvents =
 	| MessageCreateEvent
 	| MessageDeleteEvent
+	| InteractionCreateEvent

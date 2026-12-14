@@ -2,6 +2,7 @@ import type { MakeDirectoryOptions, RmOptions, Stats } from "node:fs";
 import type { Bot } from "../../bot/bot";
 import type { Command, CommandParseOptions } from "../../command/types";
 import type { Hooks } from "../../hooks/types";
+import type { Interaction } from "../../entity/interaction";
 import type { Message } from "../../entity/message";
 import type { ActionResponses, BotActions } from "../../protocols/actions";
 import type { BotEventMeta, BotEvents } from "../../protocols/events";
@@ -21,6 +22,38 @@ export type MessageCallbackEntry = {
 	matcher: MessageMatcher;
 	handler: PluginMessageCallback;
 };
+
+export type PluginInteractionCallback = (interaction: Interaction) => unknown;
+
+/** 交互匹配器: 返回 true 表示该交互交给对应处理器 */
+export type InteractionMatcher = (interaction: Interaction) => boolean;
+
+/** 一条交互回调: 匹配器 + 处理器, 按注册顺序触发 */
+export type InteractionCallbackEntry = {
+	matcher: InteractionMatcher;
+	handler: PluginInteractionCallback;
+};
+
+/**
+ * 交互(按钮点击)回调注册API
+ *
+ * 路由键是按钮的组件id与回传值, 由发送按钮的插件自己定义, 发送与接收在
+ * 同一插件内约定即可。仅跳转型按钮(url)不产生交互回调
+ */
+export interface PluginInteractionAPI {
+	/** 全量接收: 任何交互回调都会触发 */
+	all(handler: PluginInteractionCallback): void;
+	/** 精确组件id: 被点击按钮的组件id与之相等时触发 */
+	on(componentId: string, handler: PluginInteractionCallback): void;
+	/** 回传值前缀匹配: data 为 `前缀 + 任意后缀` 时触发 */
+	prefix(prefix: string, handler: PluginInteractionCallback): void;
+	/** 回传值包含 */
+	includes(text: string, handler: PluginInteractionCallback): void;
+	/** 回传值正则匹配; 使用 g/y 标识请手动重置 lastIndex */
+	regex(regexp: RegExp, handler: PluginInteractionCallback): void;
+	/** 自定义匹配 */
+	match(predicate: InteractionMatcher, handler: PluginInteractionCallback): void;
+}
 
 /**
  * 平台原生事件回调 (逃生舱)

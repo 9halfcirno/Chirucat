@@ -155,6 +155,11 @@ const handleMessageSend: Ob11ActionHandler<"message.send"> = async (action, _ext
 
 	const { target } = resolved;
 
+	// OneBot11 个人号协议端没有按钮能力: 按钮按协议约定丢弃, 只发正文
+	if (action.buttons?.length) {
+		deps.logger.warn("OneBot11 不支持按钮, 已丢弃按钮仅发送正文");
+	}
+
 	// 字符串内容直接当消息体; 消息块则渲染成段数组
 	let message: string | OneBotSegment[] = typeof action.message === "string"
 		? action.message
@@ -223,10 +228,40 @@ const handleMessageDelete: Ob11ActionHandler<"message.delete"> = async (action, 
 	}
 };
 
+/**
+ * message.update
+ *
+ * OneBot11 标准协议没有更新已发送消息的能力(个人号协议端也不暴露),
+ * 声明能力边界让调用方降级。
+ */
+const handleMessageUpdate: Ob11ActionHandler<"message.update"> = async () => {
+	return {
+		success: false,
+		error: "OneBot11 不支持更新已发送消息, 请改为发送新消息",
+		code: "ACTION_UNSUPPORTED"
+	};
+};
+
+/**
+ * interaction.respond
+ *
+ * OneBot11 没有按钮/互动能力, 不会有 interaction.create 事件, 该动作正常情况下
+ * 不会出现; 收到即视为调用方跨平台误用, 返回能力边界错误。
+ */
+const handleInteractionRespond: Ob11ActionHandler<"interaction.respond"> = async () => {
+	return {
+		success: false,
+		error: "OneBot11 无互动(按钮)能力, 不存在需要回应的互动",
+		code: "ACTION_UNSUPPORTED"
+	};
+};
+
 /** 全部动作实现 */
 export const OB11_ACTIONS: Ob11ActionHandlers = {
 	"message.send": handleMessageSend,
-	"message.delete": handleMessageDelete
+	"message.delete": handleMessageDelete,
+	"message.update": handleMessageUpdate,
+	"interaction.respond": handleInteractionRespond
 };
 
 /**
@@ -280,5 +315,7 @@ export class ActionRouter {
 export function registerOb11Actions(router: ActionRouter): ActionRouter {
 	router.register("message.send", OB11_ACTIONS["message.send"]);
 	router.register("message.delete", OB11_ACTIONS["message.delete"]);
+	router.register("message.update", OB11_ACTIONS["message.update"]);
+	router.register("interaction.respond", OB11_ACTIONS["interaction.respond"]);
 	return router;
 }

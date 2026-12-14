@@ -107,6 +107,38 @@ export default {
 					await msg.reply(`当前权限等级为 ${level}`);
 				},
 			},
+
+			button: {
+				feature: "button",
+				handler: async (msg) => {
+					// 按钮测试: 回调按钮经 interaction 回调返回, 跳转按钮直接打开链接
+					const res = (await msg.reply(
+						`## 按钮测试\n\n` +
+						`点击下面的按钮:\n` +
+						`- 选项A/B 与 危险操作 是回调按钮, 点击后会收到一条回调回复\n` +
+						`- 危险操作 额外演示原消息编辑(QQ 平台不支持, 会降级并报告错误码)`,
+						{
+							buttons: [
+								{
+									buttons: [
+										{ label: "选项A", data: "test-btn:choice:A", style: "primary" },
+										{ label: "选项B", data: "test-btn:choice:B", style: "secondary" },
+										{ label: "危险操作", data: "test-btn:danger", style: "danger" },
+									],
+								},
+								{
+									buttons: [
+										{ label: "打开QQ机器人官网", url: "https://bot.qq.com", style: "secondary" },
+									],
+								},
+							],
+						}
+					)) as SendResult;
+					if (!res.success) {
+						await msg.reply(`带按钮消息发送失败: ${res.code ?? "NULL_CODE"}: ${res.error}`);
+					}
+				},
+			},
 		};
 
 		// 富媒体子命令共用一个 handler, 统一归属 "media" 开关
@@ -177,6 +209,39 @@ export default {
 				`该指令所需等级为 ${required}, 调用等级为 ${level}\n\n参数列表: ${args.join()}`
 			);
 		};
+
+		// ==================== 按钮交互回调 ====================
+		// 路由键与 button 子命令发出的按钮约定一致: 前缀 "test-btn:"
+		ctx.interaction.prefix("test-btn:", async (i) => {
+			const features =
+				(ctx.config.get("features") as string[] | undefined) ?? [];
+			if (!features.includes("button")) return;
+
+			// 显式 ACK 演示: 平台有兜底时不调也能过, 重复调用无副作用
+			await i.ack();
+
+			const lines: string[] = [
+				`收到按钮点击:`,
+				`- 组件id: ${i.componentId}`,
+				`- 回传值: ${i.data}`,
+				`- 点击者: ${i.sender.name}(${i.sender.id})`,
+				`- 会话类型: ${i.session.type}`,
+				`- 所在消息: ${i.messageId ?? "平台未提供"}`,
+			];
+			await i.reply(lines.join("\n"));
+
+			// 危险按钮: 演示原消息编辑的能力边界(QQ 会返回 ACTION_UNSUPPORTED)
+			if (i.data === "test-btn:danger") {
+				const res = await i.updateMessage(`⚠️ 危险操作已被 ${i.sender.name} 点击(本消息已被编辑)`);
+				if (!res.success) {
+					await i.reply(
+						`原消息更新失败: ${res.code}: ${res.error}\n(平台不支持编辑已发送消息, 属于预期内的能力边界)`
+					);
+				} else {
+					await i.reply("原消息更新成功!");
+				}
+			}
+		});
 
 		// ==================== 可换绑指令管理 ====================
 		type Binding = {

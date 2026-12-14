@@ -72,7 +72,9 @@ export class Message extends Entity {
 			message,
 			quote: typeof option?.quote === "boolean" ?
 				(option.quote ? this.token : null) :
-				(option?.quote || null)
+				(option?.quote || null),
+			// exactOptionalPropertyTypes: 不传时整个不写该字段
+			...(option?.buttons ? { buttons: option.buttons } : {})
 		})
 	}
 

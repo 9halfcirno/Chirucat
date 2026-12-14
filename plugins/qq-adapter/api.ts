@@ -71,6 +71,36 @@ export class QQApi {
 	}
 
 	/**
+	 * 响应互动事件
+	 *
+	 * `PUT /interactions/{id}` 不在 `/v2/` 前缀下, 因此不走 {@link request}。
+	 * 仅接受状态码(code 0=成功, 1=失败等), 不接受文案; 同一互动id只能回应一次,
+	 * 重复回应由调用方去重。
+	 */
+	async respondInteraction(interactionId: string, code: number): Promise<void> {
+		const token = await this.requireToken();
+
+		let response: Response;
+		try {
+			response = await fetch(`${BASE_URL}/interactions/${encodeURIComponent(interactionId)}`, {
+				method: "PUT",
+				headers: { Authorization: `QQBot ${token}`, "Content-Type": "application/json" },
+				body: JSON.stringify({ code }),
+				signal: AbortSignal.timeout(REQUEST_TIMEOUT)
+			});
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e);
+			throw new QQApiError(`请求 PUT interactions 失败: ${msg}`);
+		}
+
+		if (!response.ok) {
+			const detail = await response.text().catch(() => "") || response.statusText;
+			this.logger.error(`API 失败 [PUT interactions]: ${response.status} ${detail}`);
+			throw new QQApiError(`QQ API 错误 (${response.status}): ${detail}`, response.status);
+		}
+	}
+
+	/**
 	 * 发起一次 API 请求
 	 *
 	 * @param method HTTP 方法

@@ -48,9 +48,18 @@ export const MSG_TYPE_MEDIA = 7;
 /**
  * 订阅的网关事件意图位
  *
- * `1 << 25` 即 `GROUP_AND_C2C_EVENT`(群聊与单聊消息)。新增事件类别时在此按位或。
+ * `1 << 25` 即 `GROUP_AND_C2C_EVENT`(群聊与单聊消息);
+ * `1 << 26` 即 `INTERACTION`(互动事件, 按钮点击等)。新增事件类别时在此按位或。
  */
-export const INTENTS = 1 << 25;
+export const INTENTS = (1 << 25) | (1 << 26);
+
+/**
+ * 指令回调类互动的 ACK 超时(ms)
+ *
+ * 平台要求收到 INTERACTION_CREATE 后在 3 秒内回应, 否则用户端一直 loading。
+ * 适配器在派发事件时起兜底定时器: 超时前无人 respond 则自动 ACK 成功态。
+ */
+export const INTERACTION_ACK_TIMEOUT = 3_000;
 
 /** 网关未下发心跳间隔时的兜底值(ms) */
 export const DEFAULT_HEARTBEAT_INTERVAL = 30_000;

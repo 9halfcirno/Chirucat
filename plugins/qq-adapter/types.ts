@@ -25,6 +25,14 @@ export interface QQWebSocketPayload<T = Record<string, any>> {
 	t?: string;
 	/** 序列号, 用于 Resume */
 	s?: number;
+	/**
+	 * dispatch 信封 id(仅 op=0 时有值), 如 `INTERACTION_CREATE:<uuid>` 形态
+	 *
+	 * 被动回复的凭证用它(官方 event_id"从事件最外层的id获取"); 注意与 `d.id`
+	 * 的裸 UUID 是两种形态: 互动回执 PUT /interactions/{id} 要裸 UUID,
+	 * 被动回复 msg_id 要带前缀的信封 id, 传反了平台照样 2xx 但客户端一直转圈
+	 */
+	id?: string;
 }
 
 /** 消息中的用户信息 */
@@ -105,6 +113,41 @@ export interface QQReadyData {
 	session_id?: string;
 	/** 机器人用户信息 */
 	user?: QQUser;
+	[key: string]: unknown;
+}
+
+/** 互动事件(INTERACTION_CREATE)的 d 字段 */
+export interface QQInteractionData {
+	/** 互动id, 兼作 ACK 凭证与被动回复凭证 */
+	id?: string;
+	/** 互动类型, 11=消息按钮回调 */
+	type?: number;
+	/** 事件发生场景: c2c=单聊, group=群聊, guild=频道 */
+	scene?: string;
+	/** 互动数据 */
+	data?: {
+		/** 与外层 type 含义一致 */
+		type?: number;
+		/** 解析后的互动数据 */
+		resolved?: {
+			/** 按钮的 data 字段值(发送时写入的回传值) */
+			button_data?: string;
+			/** 按钮的 id 字段值 */
+			button_id?: string;
+			/** 操作的消息id, 仅频道场景有值 */
+			message_id?: string;
+			[key: string]: unknown;
+		};
+		[key: string]: unknown;
+	};
+	/** 群 openid, 仅群聊场景有 */
+	group_openid?: string;
+	/** 群成员 openid, 仅群聊场景有 */
+	group_member_openid?: string;
+	/** 用户 openid, 仅单聊场景有 */
+	user_openid?: string;
+	/** 平台时间戳 */
+	timestamp?: string;
 	[key: string]: unknown;
 }
 

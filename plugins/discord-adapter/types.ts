@@ -85,6 +85,33 @@ export interface DiscordMessageDelete {
 	guild_id?: string | null;
 }
 
+/** INTERACTION_CREATE 载荷(裁剪, 仅消费 type=3 MESSAGE_COMPONENT) */
+export interface DiscordInteraction {
+	id?: string;
+	/** 交互类型, 3=MESSAGE_COMPONENT */
+	type?: number;
+	/** 互动凭证, 回应(POST /interactions/{id}/{token}/callback)与兜底 ACK 都要用 */
+	token?: string;
+	application_id?: string;
+	/** 组件交互数据: 按钮为 custom_id + component_type=2 */
+	data?: {
+		custom_id?: string;
+		component_type?: number;
+		/** 下拉菜单等组件的选中值, 按钮交互不携带 */
+		values?: string[];
+		[key: string]: unknown;
+	};
+	guild_id?: string | null;
+	channel_id?: string;
+	/** 触发交互的消息 */
+	message?: DiscordMessage;
+	/** 服务器场景的点击者 */
+	member?: { user?: DiscordUser; nick?: string | null; [key: string]: unknown };
+	/** 私信场景的点击者 */
+	user?: DiscordUser;
+	[key: string]: unknown;
+}
+
 /** READY 载荷(裁剪) */
 export interface DiscordReady {
 	user?: DiscordUser;

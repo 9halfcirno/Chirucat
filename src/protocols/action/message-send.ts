@@ -1,3 +1,4 @@
+import type { ButtonRow } from "../button";
 import type { MessageBlockSend } from "../message-block";
 
 /**
@@ -15,6 +16,15 @@ export interface MessageSend {
 
 	/** 引用的消息 */
 	quote?: string | null;
+
+	/**
+	 * 挂载在消息上的按钮, 可选
+	 *
+	 * 按钮是消息的附属结构而非正文的一部分, 与message任意组合(纯文本
+	 * 字符串也能带按钮); 平台对按钮有额外形态要求时(如QQ要求按钮必须
+	 * 挂载在markdown消息上)由适配器负责满足
+	 */
+	buttons?: ButtonRow[];
 }
 
 export type MessageSendResponse = {
