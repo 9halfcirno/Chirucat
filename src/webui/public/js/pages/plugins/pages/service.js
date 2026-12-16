@@ -1,4 +1,4 @@
-import { createError, createPluginSection, createSpinner, openReadmeDialog, openConfigDialog, postJSON } from "../../../spa/components/plugin-card.js"
+import { createError, createSpinner, openReadmeDialog, openConfigDialog, paintPluginGroups, postJSON } from "../../../spa/components/plugin-card.js"
 import { createIconButton } from "../../../spa/components/icon-button.js"
 import { syncServicePages } from "../../../spa/service-pages.js"
 import toast from "../../../spa/toast.js"
@@ -59,13 +59,17 @@ export function renderServices(div) {
 
 	/** 只按接口返回渲染: 服务插件没有"未运行"这一说, 开关始终可用 */
 	function paint(data) {
-		body.replaceChildren(createPluginSection("服务插件", data.plugins ?? [], {
-			toggleable: true,
-			onToggle: toggleService,
-			onConfig: openConfig,
-			openReadme: openReadme,
-			getIconUrl: getIconUrl
-		}))
+		paintPluginGroups(body, [{
+			label: "服务插件",
+			items: data.plugins ?? [],
+			opts: {
+				toggleable: true,
+				onToggle: toggleService,
+				onConfig: openConfig,
+				openReadme: openReadme,
+				getIconUrl: getIconUrl
+			}
+		}])
 	}
 
 	/**

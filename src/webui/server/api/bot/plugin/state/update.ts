@@ -1,6 +1,7 @@
 import { StateError } from "../../../../../../errors/state-error";
 import type { WebUIAPI } from "../../../../types";
 import { fail, requireCore, requireRunningBot } from "../../../_shared";
+import { buildPluginPayload } from "../../../../plugin-view";
 
 /**
  * 设置Bot的插件状态
@@ -11,12 +12,10 @@ import { fail, requireCore, requireRunningBot } from "../../../_shared";
  * Future - global?: 是否为全局中的插件
  * - state: 状态, true or false
  *
- * 返回收敛后的运行态, 以及依赖连带导致状态变化的插件 id(`affected`)。
- * 启用会连带拉起它依赖的插件, 停用会连带卸载依赖它的插件 —— 前端据此
- * 逐个对齐那些卡片的开关, 不必重新扫描目录或重绘整页。
- *
- * `affected` 直接取宿主 `setEnabled` 的回报: 它算的就是本次真的被改变的插件,
- * 与写进 state.json 的是同一批 id, 界面与文件不会各说各话。
+ * 返回收敛后的运行态、依赖连带导致状态变化的插件 id(`affected`), 以及收敛后的
+ * 完整列表(与服务侧 `service/state/update` 同口径): 连带会同时改变多个插件的
+ * 运行态, 且实体可能在此前任何一次扫描中被替换(hasConfig/hasReadme 随之变化),
+ * 前端拿权威快照整块重绘, 不做局部对齐 —— 界面与文件不会各说各话。
  */
 
 const api: WebUIAPI = {
@@ -42,10 +41,12 @@ const api: WebUIAPI = {
 
 		return {
 			success: true,
-			/** 目标插件收敛后的运行态: 与 bot/state/update 一致, 前端据此对齐开关 */
+			/** 目标插件收敛后的运行态 */
 			state: result.enabled,
-			/** 本次被依赖连带改变的插件 id; 前端按 data.state 逐个对齐 */
+			/** 本次被依赖连带改变的插件 id, 用于提示 */
 			affected: result.affected,
+			// 收敛后的权威快照(running + 分组列表), 前端整块重绘
+			...buildPluginPayload(bot),
 		};
 	},
 }

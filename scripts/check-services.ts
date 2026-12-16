@@ -166,7 +166,8 @@ check("全局消息回调被触发", calls.includes("msg-a"), calls.join(","));
 // 普通插件拿不到 core, 只能通过上下文; 这里验证它确实能 require 到服务导出
 const bot = new Bot({ id: "smoke", path: path.join(os.tmpdir(), "chirucat-smoke-bot") } as BotConfig, core);
 const consumer = new Plugin({
-	manifest: { id: "consumer", version: "0.0.0", main: "index.ts", path: dir },
+	manifest: { id: "consumer", version: "0.0.0", main: "index.ts" },
+	path: dir,
 	scope: "global",
 	bot,
 });

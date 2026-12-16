@@ -25,6 +25,8 @@ export interface DisposableContext {
 
 export interface ManagedEntityOption<C, M> {
 	manifest: PluginManifest;
+	/** 插件代码目录 */
+	path: string;
 	/** 日志前缀里的主体名, 如 `Plugin` / `Service` */
 	loggerName: string;
 	/** 错误文案里的主体名, 如 `插件` / `服务插件` */
@@ -49,10 +51,9 @@ export class ManagedEntity<
 
 	/** 同清单 id */
 	readonly id: string;
+	readonly version: string;
 	manifest: PluginManifest;
-
-	/** 插件README */
-	readme: string | null = null;
+	readonly path: string;
 
 	/** 配置 schema(定义文件里的控件定义), 未声明 manifest.config 时为 null */
 	configSchema: null | ConfigRoot = null;
@@ -65,7 +66,9 @@ export class ManagedEntity<
 
 	constructor(option: ManagedEntityOption<C, M>) {
 		this.manifest = option.manifest;
+		this.path = option.path
 		this.id = option.manifest.id;
+		this.version = this.manifest.version;
 		this.label = option.label;
 		this.logger = new Logger(`${option.loggerName} ${this.id}`,
 			option.tag === undefined ? {} : { tag: option.tag });

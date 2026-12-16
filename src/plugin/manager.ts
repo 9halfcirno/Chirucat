@@ -68,9 +68,14 @@ export class PluginManager extends ManagedHostBase<Plugin, PluginContext> {
 		return ConfigManager.fileForPlugin(this.bot.path, plugin.id);
 	}
 
-	protected createEntity(manifest: PluginManifest, index: number): Plugin {
+	protected createEntity(manifest: PluginManifest, path: string, index: number): Plugin {
 		const scope: PluginScope = index === 0 ? "global" : "bot";
-		return new Plugin({ manifest, scope, bot: this.bot });
+		return new Plugin({
+			manifest,
+			path,
+			scope,
+			bot: this.bot
+		});
 	}
 
 	protected createContext(plugin: Plugin): PluginContext {
@@ -80,7 +85,7 @@ export class PluginManager extends ManagedHostBase<Plugin, PluginContext> {
 	}
 
 	protected async loadModule(plugin: Plugin): Promise<PluginModule> {
-		const loaded = await this.loader.load(path.join(plugin.manifest.path, plugin.manifest.main));
+		const loaded = await this.loader.load(path.join(plugin.path, plugin.manifest.main));
 		if (!loaded?.default) throw new Error(`插件 ${plugin.id} 没有默认导出`)
 		return loaded.default;
 	}

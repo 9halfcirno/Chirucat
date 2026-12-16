@@ -27,7 +27,7 @@ const api: WebUIAPI = {
 			// 没的插件直接报错
 			fail(404, `目标服务插件不存在: ${id}`);
 		}
-		let imgInfo = await findFavicon(service.manifest.path);
+		let imgInfo = await findFavicon(service.path);
 		if (!imgInfo) return { type: "image/svg+xml", buffer: createPluginIdenticonDataUri(service.id)};
 		let img = await fs.readFile(imgInfo.path);
 

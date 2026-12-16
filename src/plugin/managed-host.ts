@@ -44,6 +44,7 @@ import type Logger from "../utils/logger";
 import { readManifests } from "./manifest";
 import type { DisposableContext } from "./managed-entity";
 import type { PluginManifest, PluginModule, PluginStatus } from "./types";
+import { VER_OPS, VerChecker, type VerCheckOp } from "../utils/ver-check.js";
 
 /** 宿主对运行上下文的要求: 可释放、可派发消息/交互/通知与平台原生事件 */
 export interface HostContextLike extends DisposableContext {
@@ -57,7 +58,7 @@ export interface HostContextLike extends DisposableContext {
 export interface ManagedEntityLike<C> {
 	readonly id: string;
 	manifest: PluginManifest;
-	readme: string | null;
+	path: string;
 	status: PluginStatus;
 	context: C | null;
 	module: PluginModule<C> | null;
@@ -65,6 +66,33 @@ export interface ManagedEntityLike<C> {
 	config: ConfigManager | null;
 	enable(ctx?: C): Promise<void>;
 	disable(destroy?: boolean): Promise<void>;
+}
+
+export type DependencySpec =
+	| string // 简写: 视为 "any"
+	| { op: VerCheckOp; version: string };
+
+function parseVersionConstraint(raw: unknown): { op: VerCheckOp; version: string } {
+	if (typeof raw !== "string") {
+		return { op: "any", version: "" };
+	}
+
+	const trimmed = raw.trim();
+	if (!trimmed || trimmed === "any") {
+		return { op: "any", version: "" };
+	}
+
+	for (const op of VER_OPS) {
+		if (trimmed.startsWith(op)) {
+			return {
+				op,
+				version: trimmed.slice(op.length).trim(),
+			};
+		}
+	}
+
+	// 若未写操作符但给了版本号，默认按 "=" 处理；若格式异常则交由上层提示
+	return { op: "=", version: trimmed };
 }
 
 /** 活跃态: 实例持有异步流程引用, 扫描时既不替换也不清理 */
@@ -97,7 +125,7 @@ export abstract class ManagedHostBase<
 	protected abstract configFileFor(entity: E): string;
 
 	/** 由清单创建实体; index 是它在 registries 里的位置(普通插件据此定 scope) */
-	protected abstract createEntity(manifest: PluginManifest, index: number): E;
+	protected abstract createEntity(manifest: PluginManifest, path: string, index: number): E;
 
 	/** 创建运行上下文 */
 	protected abstract createContext(entity: E): C;
@@ -263,6 +291,33 @@ export abstract class ManagedHostBase<
 		}
 	}
 
+	protected getEntityVersion(entity: E): string {
+		return entity.manifest.version ?? "";
+	}
+
+	protected getIncompatibleDependencies(entity: E): string[] {
+		const incompatible: string[] = [];
+		const deps = entity.manifest.dependencies ?? {};
+
+		for (const [depId, rawConstraint] of Object.entries(deps)) {
+			const { op, version } = parseVersionConstraint(rawConstraint);
+			if (op === "any" || !version) continue;
+
+			const dep = this.resolve(depId);
+			if (!dep) {
+				// 未注册且非豁免的依赖交由 getMissingDependencies 报错，这里不重复拦
+				continue;
+			}
+
+			const currentVer = this.getEntityVersion(dep);
+			if (!VerChecker.check(currentVer, op, version)) {
+				incompatible.push(`${depId} (需要 ${op}${version}, 当前 ${currentVer || "未知"})`);
+			}
+		}
+
+		return incompatible;
+	}
+
 	/* ---------- 配置装配 ---------- */
 
 	/**
@@ -273,7 +328,7 @@ export abstract class ManagedHostBase<
 		const define = entity.manifest.config;
 		if (!define) return;
 
-		const file = path.resolve(entity.manifest.path, define);
+		const file = path.resolve(entity.path, define);
 		try {
 			const schema = await readConfigDefine(file);
 			const config = new ConfigManager(schema, this.configFileFor(entity));
@@ -293,22 +348,19 @@ export abstract class ManagedHostBase<
 	protected async scanDir(dir: string, registry: Map<string, E>, index: number): Promise<void> {
 		const collected = await readManifests(dir, (e, pluginDir) => this.onReadError(e, pluginDir));
 
-		for (const [id, manifest] of [...collected]) {
-			if (!this.acceptManifest(manifest, id)) collected.delete(id);
+		for (const [id, entry] of [...collected]) {
+			if (!this.acceptManifest(entry.manifest, id)) collected.delete(id);
 		}
 
-		for (const [id, manifest] of collected) {
+		for (const [id, entry] of collected) {
 			const existing = registry.get(id);
-			if (existing && (ACTIVE.includes(existing.status) || !this.shouldReplace(existing, manifest))) continue;
+			if (existing && (ACTIVE.includes(existing.status) || !this.shouldReplace(existing, entry.manifest))) continue;
 			// 实例即将被丢弃, 先释放其运行时资源(含对外导出)
 			await existing?.context?.dispose();
-			const entity = this.createEntity(manifest, index);
+			const entity = this.createEntity(entry.manifest, entry.dir, index);
 			await this.setupConfig(entity);
-			try {
-				entity.readme = await fs.readFile(path.resolve(manifest.path, "README.md"), "utf-8");
-			} catch(e) {
-				entity.readme = null;
-			}
+			// README.md 不缓存在实体上: 它是插件目录的静态文件, 由视图/接口实时读取,
+			// 缓存会因扫描保留关态实体而一直陈旧(只有重启才重建实体)
 			registry.set(id, entity);
 		}
 
@@ -331,18 +383,25 @@ export abstract class ManagedHostBase<
 	 */
 	async load(id: string): Promise<void> {
 		const entity = this.resolve(id);
-		if (!entity) throw new Error(`${this.label} ${id} 未被索引`)
-		if (entity.status === "enabled") return; // 幂等
+		if (!entity) throw new Error(`${this.label} ${id} 未被索引`);
+		if (entity.status === "enabled") return;
 		if (entity.status === "loading" || entity.status === "unloading") {
-			throw new StateError(`${this.label} ${id} 正在切换状态, 请稍后再试`)
+			throw new StateError(`${this.label} ${id} 正在切换状态, 请稍后再试`);
 		}
 
 		const cycle = dfs(entity, (e) => e.id, (e) => this.getDependencies(e));
-		if (cycle) throw new StateError(`${this.label}依赖存在循环, 拒绝加载: ${cycle.map((e) => e.id).join(" -> ")}`);
+		if (cycle) {
+			throw new StateError(`${this.label}依赖存在循环, 拒绝加载: ${cycle.map((e) => e.id).join(" -> ")}`);
+		}
 
 		const missing = this.getMissingDependencies(entity);
 		if (missing.length) {
 			throw new StateError(`${this.label} ${id} 的依赖未注册: ${missing.join(", ")}`);
+		}
+
+		const incompatible = this.getIncompatibleDependencies(entity);
+		if (incompatible.length) {
+			throw new StateError(`${this.label} ${id} 的依赖版本不满足: ${incompatible.join("; ")}`);
 		}
 
 		for (const dep of this.getDependencies(entity)) {

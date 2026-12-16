@@ -5,7 +5,7 @@
  * 而异(Bot 插件按 bot 隔离, 服务插件全局一份), 由调用方通过回调注入:
  *
  * - 卡片: 名称 / 操作 / id·作者·版本 / 类型标识 / 运行状态 / 描述
- * - 分组: 可折叠的标题行 + 卡片网格
+ * - 分组: 可折叠的标题行 + 卡片网格; paintPluginGroups 整块重绘并保留折叠状态
  * - 配置弹窗: 先加载定义与当前值, 再用 config-editor 渲染并保存
  *
  * 运行状态只有"开 / 关 / 切换中"一种口径: 状态文本与开关都由它推导, 不引入
@@ -86,6 +86,8 @@ export function createPluginSection(label, items, opts) {
 
 	const section = document.createElement("section")
 	section.className = "plugin-group"
+	// 按组名锚定折叠状态: 重绘恢复时据此对号入座
+	section.dataset.group = label
 
 	// 标题行本身就是折叠开关
 	const head = document.createElement("button")
@@ -128,6 +130,33 @@ export function createPluginSection(label, items, opts) {
 }
 
 /**
+ * 分组列表的统一重绘入口
+ *
+ * 启停/刷新后以接口回传的权威快照整块重建, 顺带纠正交互前就已过期的卡片
+ * (如重扫后插件新增了配置入口); 重建前按组名记忆折叠状态, 重建后恢复,
+ * 点一次开关不会把用户折起来的分组洗开。
+ *
+ * @param {HTMLElement} body 插件列表容器
+ * @param {{label: string, items: object[], opts: object}[]} sections 分组描述
+ */
+export function paintPluginGroups(body, sections) {
+	const collapsed = new Set(
+		[...body.querySelectorAll(".plugin-group.collapsed")]
+			.map((s) => s.dataset.group)
+	)
+
+	body.replaceChildren(...sections.map(({ label, items, opts }) =>
+		createPluginSection(label, items, opts)))
+
+	for (const section of body.querySelectorAll(".plugin-group")) {
+		if (!collapsed.has(section.dataset.group)) continue
+		section.classList.add("collapsed")
+		section.querySelector(".plugin-group-head")
+			?.setAttribute("aria-expanded", "false")
+	}
+}
+
+/**
  * 单个插件卡片
  *
  * @param {object} item 插件视图数据
@@ -148,7 +177,7 @@ export function createPluginCard(item, opts) {
 
 	const card = document.createElement("div")
 	card.className = "card plugin-card"
-	// 依赖连带时前端按 id 找到关联卡片, 逐个对齐运行态(不必重绘整页)
+	// 按 id 定位卡片的锚点(调试与静态契约检查用); 界面对齐走整块重绘
 	card.dataset.pluginId = item.id
 
 	// ==================== 左侧主内容区 ====================
@@ -268,20 +297,6 @@ export function createPluginCard(item, opts) {
 		readmeBtn.title = "查看插件说明"
 		readmeBtn.setAttribute("aria-label", "查看插件说明")
 		actions.append(readmeBtn)
-	}
-
-	/**
-	 * 从外部对齐运行态(插件依赖连带)
-	 *
-	 * 卡片与 dot-switch 各持一份状态闭包, 必须一起更新: 只改徽章/class 的话,
-	 * 下次点这个开关会按旧状态取反, 发出与所见相反的意图。
-	 * @param {boolean} next true 为启用
-	 */
-	card.setPluginStatus = (next) => {
-		status = next === true ? "enabled" : "disabled"
-		paintStatus(statusEl, status)
-		paintSwitch(swh, status, opts.toggleable, opts.toggleHint)
-		swh.setState?.(next === true)
 	}
 
 	card.append(main, actions)

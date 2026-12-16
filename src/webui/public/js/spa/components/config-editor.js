@@ -645,8 +645,6 @@ function buildTable(define, holder, ctx, opts) {
 	count.className = "config-table-count";
 
 	const { el, field } = createFieldShell(define, opts, [toggle, count]);
-	field.classList.add("config-table-body");
-	field.id = bodyId;
 	el.classList.add("config-table-box");
 
 	const table = document.createElement("table");
@@ -676,12 +674,32 @@ function buildTable(define, holder, ctx, opts) {
 	// addButton.classList.add("config-table-add")
 	addButton.title = "添加行";
 
-	// 表格外面套一层滚动容器: 窄屏时横向滚动, 而不是把外层容器撑破
+	// 表格外面套一层包装: 默认由它承担横向滚动 (表格按内容自然宽度展开, 放不下时
+	// 在本层出滚动条, 而不是把外层容器撑破)。但滚动容器会截走表头 sticky 的锚定
+	// (sticky 只认最近的滚动容器祖先), 所以表格放得下时加上 config-table-fit
+	// 解除本层的滚动容器身份 —— 置顶与横向可达, 按当前实际需要二选一
 	const scroller = document.createElement("div");
 	scroller.className = "config-table-scroll";
 	scroller.append(table);
 
-	field.append(scroller, addButton);
+	// 折叠动画壳: 高度过渡由 CSS grid 轨道 1fr → 0fr 完成 (见 .config-table-collapse),
+	// 这里只负责把表格与"添加行"按钮包进同一块可折叠区域
+	const collapse = document.createElement("div");
+	collapse.className = "config-table-collapse";
+	collapse.id = bodyId;
+	const inner = document.createElement("div");
+	inner.className = "config-table-collapse-inner";
+	inner.append(scroller, addButton);
+	collapse.append(inner);
+
+	field.append(collapse);
+
+	// 用表格实际宽度对比容器可用宽度决定滚动模式, 与 overflow 状态本身无关,
+	// 不会因切换模式而来回抖动; 弹窗尺寸/最大化/窗口变化都会触发重算
+	const syncScrollMode = () => {
+		scroller.classList.toggle("config-table-fit", table.offsetWidth <= scroller.clientWidth);
+	};
+	new ResizeObserver(syncScrollMode).observe(scroller);
 
 	/** @type {Array<{ holder: object, nodes: object[], tr: HTMLTableRowElement }>} */
 	const rows = [];
@@ -792,8 +810,9 @@ function buildTable(define, holder, ctx, opts) {
 	/* ---- 折叠 / 展开 ---- */
 
 	/**
-	 * 用实测的 scrollHeight 驱动高度过渡。
-	 * 固定一个很大的 max-height 上界时, 内容远小于上界会让前大半段动画“空走”, 看起来像卡住。
+	 * 折叠/展开: 只切 class, 高度过渡完全由 CSS 完成 (grid 轨道 1fr → 0fr)。
+	 * 不再用 JS 实测 scrollHeight 驱动 max-height —— 那条路在不可见容器里
+	 * 实测得 0 会把内容永久裁掉, 动画中增删行也会用过期高度。
 	 *
 	 * @param {boolean} collapsed
 	 */
@@ -801,27 +820,10 @@ function buildTable(define, holder, ctx, opts) {
 		el.classList.toggle("collapsed", collapsed);
 		toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
 		toggle.setAttribute("aria-label", collapsed ? "展开" : "折叠");
-
-		const height = field.scrollHeight || 0;
-		if (collapsed) {
-			field.style.maxHeight = `${height}px`;
-			void field.offsetHeight; // 先落到起始高度, 否则浏览器不会产生过渡
-			field.style.maxHeight = "0px";
-			field.style.opacity = "0";
-		} else {
-			field.style.maxHeight = `${height}px`;
-			field.style.opacity = "1";
-		}
 	}
 
 	toggle.addEventListener("click", () => {
 		setCollapsed(!el.classList.contains("collapsed"));
-	});
-
-	// 展开动画结束后解除高度限制, 否则之后增删行会被裁掉
-	field.addEventListener("transitionend", (event) => {
-		if (event.propertyName !== "max-height") return;
-		if (!el.classList.contains("collapsed")) field.style.maxHeight = "none";
 	});
 
 	bindVisible(node, define, el, ctx, opts);

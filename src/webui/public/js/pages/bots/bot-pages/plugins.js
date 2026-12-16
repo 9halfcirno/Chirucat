@@ -4,7 +4,7 @@
  * 提供四件事:
  * - 列表: 全局插件 / Bot 私有插件分组展示, 带类型、版本与运行状态
  * - 启停: 单个插件开关, 走 bot/plugin/state/update (先收敛运行态, 成功才落盘);
- *   接口回传依赖连带的 affected, 这里逐个对齐那些卡片, 不重新扫描目录
+ *   接口回传收敛后的权威快照(含完整列表), 这里整块重绘并保留分组折叠状态
  * - 刷新: 重新扫描插件目录, 与 bots/scan 同语义(先扫描再回传列表)
  * - 配置: 声明了配置的插件给出入口, 弹窗内用 config-editor 渲染并保存
  *
@@ -14,7 +14,7 @@
  * 未运行的 Bot 也能扫出插件列表, 但插件只能在 Bot 运行时加载, 因此此时
  * 顶部给出提示, 且所有开关置为 disabled。
  */
-import { createError, createPluginSection, createSpinner, openConfigDialog, openReadmeDialog, postJSON } from "../../../spa/components/plugin-card.js"
+import { createError, createSpinner, openConfigDialog, openReadmeDialog, paintPluginGroups, postJSON } from "../../../spa/components/plugin-card.js"
 import { createIconButton } from "../../../spa/components/icon-button.js"
 import toast from "../../../spa/toast.js"
 
@@ -95,14 +95,15 @@ export default {
 				getIconUrl: getIconUrl
 			}
 
-			body.replaceChildren(
-				createPluginSection("全局插件", groups.global ?? [], opts),
-				createPluginSection("Bot 私有插件", groups.bot ?? [], opts),
-			)
+			paintPluginGroups(body, [
+				{ label: "全局插件", items: groups.global ?? [], opts },
+				{ label: "Bot 私有插件", items: groups.bot ?? [], opts },
+			])
 		}
 
 		/**
-		 * 启停单个插件: 回传收敛后的运行态与依赖连带的 affected, 失败由卡片提示并回弹
+		 * 启停单个插件: 接口回传收敛后的权威快照, 整块重绘对齐全部卡片;
+		 * 失败由卡片提示并回弹
 		 * @param {object} item 插件视图数据
 		 * @param {boolean} target 目标状态
 		 */
@@ -124,15 +125,13 @@ export default {
 			}
 
 			const state = data.state === true
-			// 依赖连带: 只对齐真正变化的卡片, 不重绘整页、不重新扫描
+			// 权威快照整块重绘: 同时对齐依赖连带的卡片, 并纠正交互前就已过期
+			// 的展示(如重扫后新增的配置/README按钮), 不做局部修补
+			paint(data)
+
+			// 连带名单只用于提示: 卡片状态已由快照统一对齐
 			const affected = Array.isArray(data.affected) ? data.affected : []
 			if (affected.length) {
-				const cards = [...body.querySelectorAll(".plugin-card")]
-				for (const id of affected) {
-					for (const card of cards) {
-						if (card.dataset.pluginId === id) card.setPluginStatus?.(state)
-					}
-				}
 				toast(
 					`受依赖连带影响, ${state ? "已一并启用" : "已一并停用"}: ${affected.join(", ")}`,
 					{ duration: 5000 },

@@ -94,6 +94,9 @@ try {
 	await makePlugin(globalDir, "b", { dependencies: { a: "any" } });
 	await makePlugin(globalDir, "cyc-x", { dependencies: { "cyc-y": "any" } });
 	await makePlugin(globalDir, "cyc-y", { dependencies: { "cyc-x": "any" } });
+	await makePlugin(globalDir, "ver-base", { version: "0.2.0" })
+	await makePlugin(globalDir, "ver-a", { dependencies: { "ver-base": ">0.1.0" } })
+	await makePlugin(globalDir, "ver-b", { dependencies: { "ver-base": "=0.1.0" } })
 	await makePlugin(globalDir, "missing", { dependencies: { ghost: "any" } });
 	await makePlugin(globalDir, "svc-wrong", { type: "service" });
 	await makePlugin(globalDir, "uses-service", { dependencies: { "svc-real": "any" } });
@@ -110,8 +113,9 @@ try {
 	core.services.registry.set("svc-real", new Service({
 		manifest: {
 			id: "svc-real", version: "0.0.0", main: "index.ts",
-			path: globalDir, type: "service",
+			type: "service",
 		} satisfies PluginManifest,
+		path: globalDir,
 		core,
 	}));
 
@@ -159,6 +163,17 @@ try {
 	await pm.load("b");
 	check("load 幂等: 重复调用不再 init", trace().filter((l) => l === "init:b").length === 1);
 
+	/* ---------- 2.2 插件的版本约束 ---------- */
+	console.log("\n[插件版本依赖]");
+	// await pm.load("ver-base");
+
+	check("拥有版本需求的依赖", (await pm.load("ver-a"), pm.resolve("ver-a")?.status === "enabled"));
+	check("依赖版本不满足拒绝加载", 
+		await rejects(() => pm.load("ver-b"), "依赖版本不满足")
+	)
+	await pm.unload("ver-base");
+	resetTrace();
+
 	/* ---------- 2.5 配置值文件: 只响应程序化写入 ---------- */
 	console.log("\n[配置值文件]");
 	const aConfig = pm.resolve("a")?.config;
@@ -187,7 +202,7 @@ try {
 	check("先卸载再加载",
 		convergeTrace.some((l) => l.startsWith("unload:"))
 		&& convergeTrace.findIndex((l) => l.startsWith("unload:"))
-			< convergeTrace.findIndex((l) => l === "init:uses-service"),
+		< convergeTrace.findIndex((l) => l === "init:uses-service"),
 		convergeTrace.join(","));
 
 	const empty = await pm.syncState([]);
@@ -308,11 +323,11 @@ try {
 	await bot.stop();
 } finally {
 	if (bot) {
-		await bot.plugin.syncState([]).catch(() => {});
+		await bot.plugin.syncState([]).catch(() => { });
 		bot.state.close();
 		bot.settings.close();
 	}
-	await core.services.dispose().catch(() => {});
+	await core.services.dispose().catch(() => { });
 	await fs.rm(tmp, { recursive: true, force: true });
 }
 

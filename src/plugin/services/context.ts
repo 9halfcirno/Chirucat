@@ -97,6 +97,7 @@ export class ServiceContext extends ManagedContextBase {
 	) {
 		super({
 			manifest: service.manifest,
+			pluginRoot: service.path,
 			loggerName: "Service",
 			storageRoot: path.resolve(root, "data", "services", service.manifest.id),
 			config: service.config,
@@ -179,7 +180,7 @@ export class ServiceContext extends ManagedContextBase {
 		const server = service.core.webui;
 		if (!server) return;
 
-		const dir = path.resolve(this._manifest.path, "public");
+		const dir = path.resolve(this.path.plugin, "public");
 		if (!fs.existsSync(dir)) return;
 
 		try {

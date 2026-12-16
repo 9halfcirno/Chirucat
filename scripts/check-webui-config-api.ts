@@ -10,14 +10,16 @@
  * 服务 payload 是 `{plugins:[...]}`; 插件 hasConfig 看装配结果, 服务看清单声明;
  * service/state/update 严格校验布尔并回完整列表, bot/plugin/state/update 宽松转换且
  * **只回 affected**(依赖连带的插件 id), 不扫描目录也不回传完整列表。
- * 末尾还静态检查前端确实消费了 affected 并同步卡片/开关的状态闭包。
+ * 末尾验证 README 是实时读取目录里的静态文件(不随实体缓存陈旧), 并静态检查
+ * 前端确实消费了 affected 并同步卡片/开关的状态闭包。
  *
  * 用法:
  *   npx tsx scripts/check-webui-config-api.ts
  *
- * 纯内存, 不创建文件; 退出码 0 表示全部通过。
+ * 除 README 用例的一个临时目录外均为内存替身; 退出码 0 表示全部通过。
  */
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 
 import { ConfigManager } from "../src/config/manager";
@@ -37,7 +39,9 @@ import getServiceConfig from "../src/webui/server/api/service/config/get";
 import updatePluginConfig from "../src/webui/server/api/bot/plugin/config/update";
 import updateServiceConfig from "../src/webui/server/api/service/config/update";
 import getPluginList from "../src/webui/server/api/bot/plugin/list";
+import getPluginReadme from "../src/webui/server/api/bot/plugin/readme";
 import getServiceList from "../src/webui/server/api/services/list";
+import getServiceReadme from "../src/webui/server/api/service/readme";
 import refreshPlugins from "../src/webui/server/api/bot/plugin/scan";
 import refreshServices from "../src/webui/server/api/services/scan";
 import setPluginState from "../src/webui/server/api/bot/plugin/state/update";
@@ -45,6 +49,7 @@ import setServiceState from "../src/webui/server/api/service/state/update";
 
 let passed = 0;
 let failed = 0;
+let readmeDir: string | null = null;
 
 function check(name: string, ok: boolean, detail = ""): void {
 	if (ok) {
@@ -63,6 +68,7 @@ const schema = {
 type EntityShape = {
 	id: string;
 	manifest: PluginManifest;
+	path: string;
 	status: PluginStatus;
 	config: ConfigManager | null;
 	configSchema: ConfigRoot | null;
@@ -71,7 +77,7 @@ type EntityShape = {
 };
 
 function makeEntity(id: string, options: {
-	hasConfig?: boolean; declared?: boolean; status?: PluginStatus; type?: string;
+	hasConfig?: boolean; declared?: boolean; status?: PluginStatus; type?: string; path?: string;
 } = {}): EntityShape {
 	const manifest = {
 		id, version: "1.0.0", main: "index.ts", path: ".",
@@ -81,6 +87,7 @@ function makeEntity(id: string, options: {
 	return {
 		id,
 		manifest,
+		path: options.path ?? path.join(root, "nonexistent-plugin"),
 		status: options.status ?? "enabled",
 		type: options.type ?? "normal",
 		scope: "global",
@@ -295,10 +302,11 @@ try {
 	cascade = null;
 	toggled = null;
 	const r20 = await call(setPluginState, body("p1", { state: 1 }));
-	check("bot/plugin/state/update 宽松转换, 无连带时 affected 为空",
+	check("bot/plugin/state/update 宽松转换, 回传连带 id 与完整列表",
 		r20.ok && r20.value.success === true && r20.value.state === true
 		&& toggled?.state === true && Array.isArray(r20.value.affected)
-		&& r20.value.affected.length === 0 && !("plugins" in r20.value), JSON.stringify(r20));
+		&& r20.value.affected.length === 0 && Array.isArray(r20.value.plugins?.global),
+		JSON.stringify(r20));
 
 	// 停用 p1 连带停用 p2 / p3; p3 本来就是关态, 不该被计入
 	p2.status = "enabled";
@@ -308,8 +316,8 @@ try {
 	check("停用时的 affected 只含真正变化的关联插件",
 		r20b.ok && r20b.value.state === false
 		&& JSON.stringify(r20b.value.affected) === JSON.stringify(["p2"]), JSON.stringify(r20b));
-	check("affected 不含目标自身, 也不回传完整列表",
-		r20b.ok && !r20b.value.affected.includes("p1") && !("plugins" in r20b.value));
+	check("affected 不含目标自身, 快照与列表同口径回传",
+		r20b.ok && !r20b.value.affected.includes("p1") && Array.isArray(r20b.value.plugins?.global));
 
 	// 反向: 启用时连带拉起依赖
 	cascade = ["p2"];
@@ -323,21 +331,64 @@ try {
 	const r21 = await call(setPluginState, body("ghost", { state: true }));
 	check("bot/plugin/state/update 目标不存在抛 404", !r21.ok && r21.error.code === 404);
 
+	/* ---------- 4.5 README 实时文件(实体不重建也要更新) ---------- */
+	console.log("\n[README 实时读取]");
+	readmeDir = await fs.mkdtemp(path.join(os.tmpdir(), "chirucat-readme-"));
+	const readmePath = path.join(readmeDir, "README.md");
+	globalPlugins.set("p-readme", makeEntity("p-readme", { path: readmeDir }));
+	serviceRegistry.set("s-readme", makeEntity("s-readme", { type: "service", path: readmeDir }));
+
+	// 全程复用同一个实体对象: 只改磁盘文件, 观察列表字段与接口内容是否跟上
+	const pluginHasReadme = async () => {
+		const list = await call(getPluginList, { bot: "b1" });
+		const view = list.ok ? list.value.plugins.global.find((p: any) => p.id === "p-readme") : undefined;
+		return view?.hasReadme;
+	};
+	const serviceHasReadme = async () => {
+		const list = await call(getServiceList);
+		const view = list.ok ? list.value.plugins.find((s: any) => s.id === "s-readme") : undefined;
+		return view?.hasReadme;
+	};
+
+	check("README 不存在时列表 hasReadme 为 false",
+		await pluginHasReadme() === false && await serviceHasReadme() === false);
+
+	await fs.writeFile(readmePath, "# 第一版");
+	const rr1 = await call(getPluginReadme, body("p-readme"));
+	const rs1 = await call(getServiceReadme, { service: "s-readme" });
+	check("新增 README.md 无需重建实体即出现在列表",
+		await pluginHasReadme() === true && await serviceHasReadme() === true);
+	check("README 接口实时读取文件内容",
+		rr1.ok && rr1.value.readme === "# 第一版" && rs1.ok && rs1.value.readme === "# 第一版",
+		JSON.stringify({ rr1, rs1 }));
+
+	await fs.writeFile(readmePath, "# 第二版");
+	const rr2 = await call(getPluginReadme, body("p-readme"));
+	check("实体不变, README 内容变更即时生效",
+		rr2.ok && rr2.value.readme === "# 第二版", JSON.stringify(rr2));
+
+	await fs.unlink(readmePath);
+	const rr3 = await call(getPluginReadme, body("p-readme"));
+	check("README 删除后列表隐藏按钮且接口 404",
+		await pluginHasReadme() === false && !rr3.ok && rr3.error.code === 404, JSON.stringify(rr3));
+
 	/* ---------- 5. 前端联动接线(静态契约) ---------- */
 	console.log("\n[前端联动接线]");
 	const jsRoot = path.join(root, "src", "webui", "public", "js");
 	const cardSrc = await fs.readFile(path.join(jsRoot, "spa", "components", "plugin-card.js"), "utf-8");
 	const switchSrc = await fs.readFile(path.join(jsRoot, "spa", "components", "dot-switch.js"), "utf-8");
 	const pluginsSrc = await fs.readFile(path.join(jsRoot, "pages", "bots", "bot-pages", "plugins.js"), "utf-8");
-	check("卡片提供按 id 定位的锚与状态同步入口",
-		cardSrc.includes("dataset.pluginId") && cardSrc.includes("setPluginStatus"));
+	check("卡片提供按 id 定位的锚点与整块重绘入口",
+		cardSrc.includes("dataset.pluginId") && cardSrc.includes("paintPluginGroups"));
 	check("dot-switch 提供 setState 同步内部状态闭包", switchSrc.includes("swh.setState"));
-	check("插件页消费 affected 并逐个对齐卡片",
-		pluginsSrc.includes("data.affected") && pluginsSrc.includes("setPluginStatus"));
+	check("插件页按接口快照整块重绘, 连带名单只用于提示",
+		pluginsSrc.includes("paintPluginGroups") && pluginsSrc.includes("data.affected")
+		&& !pluginsSrc.includes("setPluginStatus"));
 	check("失败时用只读列表对齐界面(不重新扫描目录)",
 		pluginsSrc.includes("/api/bot/plugin/list"));
 } finally {
-	// 纯内存, 无需清理
+	// 仅 README 用例创建过一个临时目录, 其余都是内存替身
+	if (readmeDir) await fs.rm(readmeDir, { recursive: true, force: true });
 }
 
 console.log(`\n结果: ${passed} passed, ${failed} failed`);

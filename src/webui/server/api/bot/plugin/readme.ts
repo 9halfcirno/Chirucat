@@ -1,3 +1,5 @@
+import fs from "fs/promises";
+import path from "path";
 import type { WebUIAPI } from "../../../types";
 import { fail, requireBot, requireCore } from "../../_shared";
 
@@ -31,9 +33,24 @@ const api: WebUIAPI = {
 			);
 		}
 
+		// README.md 是插件目录的静态文件, 实时读: 缓存在实体上会在文件变动后
+		// 一直陈旧(扫描保留旧实体时不会重读), 只有重启重建实体才恢复
+		let readme: string;
+		try {
+			readme = await fs.readFile(path.resolve(plugin.path, "README.md"), "utf-8");
+		} catch (e) {
+			const code = (e as NodeJS.ErrnoException).code;
+			fail(
+				code === "ENOENT" ? 404 : 500,
+				code === "ENOENT"
+					? `插件 ${id} 没有 README.md`
+					: `读取插件 ${id} 的 README.md 失败: ${e instanceof Error ? e.message : String(e)}`,
+			);
+		}
+
 		return {
 			success: true,
-			readme: plugin.readme,
+			readme,
 		};
 	},
 }

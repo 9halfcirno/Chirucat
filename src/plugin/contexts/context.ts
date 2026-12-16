@@ -61,6 +61,7 @@ export class PluginContext extends ManagedContextBase {
 	) {
 		super({
 			manifest: plugin.manifest,
+			pluginRoot: plugin.path,
 			loggerName: "Plugin",
 			tag: plugin.bot.id,
 			// bot.path 为绝对路径, resolve 会从其重置; 若为相对路径则以 root 为基准

@@ -52,16 +52,24 @@
 	gap: var(--sp-2);
 }
 
-/* group / table 的内嵌容器 */
+/* group / table 的内嵌容器。
+   不设 overflow: 表头 sticky 只认最近的滚动容器祖先, 中途任何滚动容器
+   (哪怕只是 overflow-x: auto 想横向滚一下, 另一轴也会被算成 auto) 都会把
+   锚定截在自己身上, 置顶就到不了弹窗 body / 页面主滚动容器那一层 */
 .config-group-box,
 .config-table-box {
 	padding: var(--sp-3);
 	min-width: 0;
-	overflow-x: auto;
 
 	border: 1px solid var(--border);
 	border-radius: var(--r-md);
 	background: var(--bg-panel);
+}
+
+/* 分组体是横排 flex (wrap): 表格箱作为它的子项时按内容取宽, 会缩成
+   一条浮在大片空白里; 显式占满一行, 与顶层表格的观感一致 */
+.config-field > .config-table-box {
+	width: 100%;
 }
 
 /* 分组的控件槽改为纵向排列子控件 */
@@ -433,24 +441,36 @@ input.config-slider:focus-visible,
 
 /* ==================== 配置表格 ==================== */
 
-/* 窄屏横向滚动容器: 表格按内容自然宽度展开 (width: auto + nowrap),
-   屏不够宽时会直接溢出撑破外层, 所以把溢出与滚动都关在这一层里 */
+/* 表格包装层: 默认承担横向滚动 —— 表格按内容自然宽度展开 (width: auto + nowrap),
+   放不下时在本层出滚动条, 而不是把外层容器撑破。
+   滚动容器会截走表头 sticky 的锚定, 所以表格放得下时 JS 会加上 config-table-fit
+   解除本层的滚动容器身份: 置顶与横向可达, 按当前实际需要二选一 */
 .config-table-scroll {
 	box-sizing: border-box;
 	width: 100%;
 	max-width: 100%;
-	/* flex 子项默认不会被压到内容宽度以下, 显式放开 */
+	/* flex/grid 子项默认不会被压到内容宽度以下, 显式放开 */
 	min-width: 0;
-	overflow: auto;
-	max-height: 60vh;
+	overflow-x: auto;
 }
 
+.config-table-scroll.config-table-fit {
+	overflow: visible;
+}
+
+/* 撑满可用宽度: 内容放得下时列摊满整行(不留右侧死区), 放不下时表格
+   不可能小于自身 min-content, 仍会溢出交给滚动层 */
 .config-table {
-	width: auto;
+	width: 100%;
 	border-collapse: collapse;
 	border-spacing: 0;
 	box-sizing: border-box;
 	font-size: var(--fs-sm);
+}
+
+/* 表格里的单行输入撑满所在列: 列摊宽后输入框跟着列走, 不在单元格留缝 */
+.config-table .config-input {
+	width: 100%;
 }
 
 .config-table th,
@@ -467,7 +487,12 @@ input.config-slider:focus-visible,
 	z-index: 2;
 	color: var(--fg-muted);
 	background-color: var(--bg-panel, #fff);
-	box-shadow: inset 0 -1px 0 var(--border-strong);
+	box-shadow:
+		inset 0 -1px 0 var(--border-strong),
+		/* 表头的"天花板": sticky 钉在滚动容器内容边(让开其 padding), 顶部的
+		   padding 条会透出滚过的行。这层与表体同色的实心阴影钉住时盖住缝隙;
+		   未钉住时恰好落进表格外壳的 padding-top(同为 sp-3)里, 同色不可见。 */
+		0 calc(-1 * var(--sp-3)) 0 var(--bg-panel, #fff);
 	/* border-bottom: 1px solid var(--border-strong); */
 }
 
@@ -593,15 +618,42 @@ input.config-slider:focus-visible,
 	opacity: 1;
 }
 
-/* 表格与其下方的"添加行"按钮纵向排列; 同时是折叠动画的作用对象 */
-.config-field.config-table-body {
+/* 折叠动画壳: grid 轨道 1fr → 0fr 过渡驱动高度, 内容多少都不用 JS 实测,
+   动画中增删行也不会被过期高度裁掉。
+   列轨道必须 minmax(0, 1fr): auto 轨道按内容取宽, 会把宽表格的 max-content
+   顺着 flex 链一路顶上去, 把弹窗内容区撑出横向滚动。
+   内壳 overflow: clip 只裁剪、不建立滚动容器 —— 表头 sticky 的锚定不受影响;
+   同时它让 grid/flex 的自动最小尺寸归零 (visible 才有 min-content 下限),
+   否则宽表格的最小宽度会穿透轨道继续向上传播。 */
+.config-table-collapse {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: 1fr;
+	/* 它的父级恒为表格控件的 .config-field (flex row): 不 grow 的话按内容
+	   取宽, 宽表格会把整条链顶宽, 放得下的表格也不会撑满可用宽度 */
+	flex-grow: 1;
+	transition: grid-template-rows var(--dur-slow) var(--ease);
+}
+
+.config-table-box.collapsed .config-table-collapse {
+	grid-template-rows: 0fr;
+}
+
+/* 表格与其下方的"添加行"按钮纵向排列 */
+.config-table-collapse-inner {
+	display: flex;
 	flex-direction: column;
 	align-items: stretch;
 	gap: var(--sp-2);
-	overflow: hidden;
+	/* grid 轨道收缩到 0 的前提: 子项允许被压到内容高度以下 */
+	min-height: 0;
+	overflow: clip;
 
-	transition: max-height var(--dur-slow) var(--ease),
-		opacity var(--dur) var(--ease);
+	transition: opacity var(--dur) var(--ease);
+}
+
+.config-table-box.collapsed .config-table-collapse-inner {
+	opacity: 0;
 }
 
 /* ==================== 校验失败: 标签与输入框同时标红 ==================== */

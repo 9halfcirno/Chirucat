@@ -58,6 +58,8 @@ import type { PluginManifest } from "./types";
 /** 构造共性的显式差异; 不含任何"是不是服务插件"的布尔开关 */
 export type ManagedContextOptions = {
 	manifest: PluginManifest;
+	/** 插件代码目录(绝对路径), `ctx.path.plugin` 与只读 `fs.plugin` 的根 */
+	pluginRoot: string;
 	/** 日志前缀里的主体名: `Plugin` / `Service` */
 	loggerName: string;
 	/** 日志 tag: 普通插件带 Bot id, 服务插件不需要 */
@@ -162,7 +164,7 @@ export abstract class ManagedContextBase {
 
 		this.fs = new FileSystemAPI(options.storageRoot);
 		// 插件代码目录只读: 允许读自带资源, 不允许改写安装目录
-		this.plugin = new FileSystemAPI(path.resolve(root, this._manifest.path), { writable: false });
+		this.plugin = new FileSystemAPI(path.resolve(root, options.pluginRoot), { writable: false });
 		this._kv = new KVStore(path.join(options.storageRoot, ".kv.db"));
 		this.kv = this._kv;
 		this.memory = new PluginMemory(options.memory);
@@ -175,7 +177,7 @@ export abstract class ManagedContextBase {
 		this.cron = this._cronScope;
 
 		this.path = {
-			plugin: this._manifest.path,
+			plugin: path.resolve(root, options.pluginRoot),
 			data: options.storageRoot,
 		};
 

@@ -13,6 +13,13 @@ import { root } from "../utils/root";
  * 清单约定, 差别只在后续如何处理, 因此读取与校验在此收口。
  */
 
+/** 单个插件的扫描结果: 清单 + 插件目录(绝对路径) */
+export type ManifestEntry = {
+	manifest: PluginManifest;
+	/** 插件代码目录(绝对路径), 即 manifest.json 所在目录 */
+	dir: string;
+};
+
 /**
  * 扫描插件目录, 读取并校验其中每个插件的清单
  *
@@ -21,16 +28,16 @@ import { root } from "../utils/root";
  *
  * @param dir 插件目录, 相对路径以项目根为基准; 目录不存在时自动创建
  * @param onError 单个插件读取失败时的回调(缺省静默跳过)
- * @returns 插件 id -> 清单(已写入绝对路径 path 字段)
+ * @returns 插件 id -> 清单与插件目录
  */
 export async function readManifests(
 	dir: string,
 	onError?: (error: unknown, pluginDir: string) => void,
-): Promise<Map<string, PluginManifest>> {
+): Promise<Map<string, ManifestEntry>> {
 	if (!path.isAbsolute(dir)) dir = path.join(root, dir);
 	await dirCheck(dir);
 
-	const collected = new Map<string, PluginManifest>();
+	const collected = new Map<string, ManifestEntry>();
 	const seen = new Set<string>(); // 防止同目录出现重复插件
 
 	const entries = await fs.readdir(dir, { withFileTypes: true });
@@ -52,9 +59,7 @@ export async function readManifests(
 
 			if (seen.has(manifest.id)) throw new Error(`${dir} 中存在重复 id 插件: ${manifest.id}`);
 			seen.add(manifest.id);
-
-			manifest.path = pluginDir;
-			collected.set(manifest.id, manifest);
+			collected.set(manifest.id, { manifest, dir: pluginDir });
 		} catch (e) {
 			onError?.(e, pluginDir);
 		}

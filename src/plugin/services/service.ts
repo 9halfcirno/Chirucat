@@ -22,6 +22,8 @@ export type ServiceModule = PluginModule<ServiceContext>;
  */
 export type ServiceOption = {
 	manifest: PluginManifest;
+	/** 插件代码目录(绝对路径) */
+	path: string;
 	core: Core;
 	/** 插件模块, 由 ServiceHost.load 加载后填充 */
 	module?: ServiceModule;
@@ -35,6 +37,7 @@ export class Service extends ManagedEntity<ServiceContext, ServiceModule> {
 	constructor(option: ServiceOption) {
 		super({
 			manifest: option.manifest,
+			path: option.path,
 			loggerName: "Service",
 			label: "服务插件",
 			module: option.module,

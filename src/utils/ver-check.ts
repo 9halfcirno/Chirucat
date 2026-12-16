@@ -6,7 +6,8 @@ export type VerCheckOp =
 	| "<="
 	| "!="
 	| "any"
-
+export const VER_OPS: readonly VerCheckOp[] = [">=", "<=", "!=", ">", "<", "="];
+	
 const VerChecker = {
 	check(oriVer: string, com: VerCheckOp, tarVer: string): boolean {
 		if (tarVer === "any") return true;

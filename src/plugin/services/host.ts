@@ -93,8 +93,8 @@ export class ServiceHost extends ManagedHostBase<Service, ServiceContext> {
 		return ConfigManager.fileForService(service.id);
 	}
 
-	protected createEntity(manifest: PluginManifest): Service {
-		return new Service({ manifest, core: this.core });
+	protected createEntity(manifest: PluginManifest, path: string): Service {
+		return new Service({ manifest, path, core: this.core });
 	}
 
 	protected createContext(service: Service): ServiceContext {
@@ -102,7 +102,7 @@ export class ServiceHost extends ManagedHostBase<Service, ServiceContext> {
 	}
 
 	protected async loadModule(service: Service): Promise<ServiceModule> {
-		const loaded = await this.loader.load<ServiceModule>(path.join(service.manifest.path, service.manifest.main));
+		const loaded = await this.loader.load<ServiceModule>(path.join(service.path, service.manifest.main));
 		if (!loaded?.default) throw new Error(`服务插件 ${service.id} 没有默认导出`)
 		return loaded.default;
 	}

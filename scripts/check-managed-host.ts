@@ -68,15 +68,17 @@ class ProbeContext implements HostContextLike {
 class ProbeEntity implements ManagedEntityLike<ProbeContext> {
 	readonly id: string;
 	manifest: PluginManifest;
+	readonly path: string;
 	status: PluginStatus = "registered";
 	context: ProbeContext | null = null;
 	module: PluginModule<ProbeContext> | null = null;
 	configSchema: ConfigRoot | null = null;
 	config: ConfigManager | null = null;
 
-	constructor(manifest: PluginManifest) {
+	constructor(manifest: PluginManifest, path = "") {
 		this.id = manifest.id;
 		this.manifest = manifest;
+		this.path = path;
 	}
 
 	async enable(ctx?: ProbeContext): Promise<void> {
@@ -125,9 +127,9 @@ class ProbeHost extends ManagedHostBase<ProbeEntity, ProbeContext> {
 		return path.join(tmp, "values", `${entity.id}.json`);
 	}
 
-	protected createEntity(manifest: PluginManifest, index: number): ProbeEntity {
-		this.trace.push(`create:${manifest.id}:${index}`);
-		return new ProbeEntity(manifest);
+	protected createEntity(manifest: PluginManifest, pluginPath: string, index: number): ProbeEntity {
+		this.trace.push(`create:${manifest.id}:${index}:${pluginPath}`);
+		return new ProbeEntity(manifest, pluginPath);
 	}
 
 	protected createContext(entity: ProbeEntity): ProbeContext {
@@ -314,19 +316,20 @@ try {
 	await host.scanInto(scanRoot, scanReg);
 	check("acceptManifest 过滤掉的清单不进注册表",
 		scanReg.has("p1") && !scanReg.has("p2"));
-	check("createEntity 收到 registries 索引", host.trace.includes("create:p1:0"));
+	check("createEntity 收到 registries 索引", host.trace.some(t => t.startsWith("create:p1:0:")));
+	check("createEntity 收到插件目录", host.trace.includes(`create:p1:0:${path.join(scanRoot, "p1")}`));
 
 	const kept = scanReg.get("p1");
 	host.trace.length = 0;
 	await host.scanInto(scanRoot, scanReg);
-	check("默认 shouldReplace: 清单未变不重建", scanReg.get("p1") === kept && !host.trace.includes("create:p1:0"));
+	check("默认 shouldReplace: 清单未变不重建", scanReg.get("p1") === kept && !host.trace.some(t => t.startsWith("create:p1:0:")));
 
 	await fs.writeFile(path.join(scanRoot, "p1", "manifest.json"), JSON.stringify({
 		id: "p1", version: "0.0.1", main: "index.ts", name: "changed",
 	}));
 	host.trace.length = 0;
 	await host.scanInto(scanRoot, scanReg);
-	check("清单变化时重建关态实例", scanReg.get("p1") !== kept && host.trace.includes("create:p1:0"));
+	check("清单变化时重建关态实例", scanReg.get("p1") !== kept && host.trace.some(t => t.startsWith("create:p1:0:")));
 
 	scanReg.get("p1")!.status = "enabled";
 	await fs.writeFile(path.join(scanRoot, "p1", "manifest.json"), JSON.stringify({

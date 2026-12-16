@@ -1,3 +1,5 @@
+import fs from "fs";
+import path from "path";
 import type { Bot } from "../../bot/bot";
 import type { Plugin } from "../../plugin/plugin";
 import type { PluginManifest, PluginScope, PluginStatus } from "../../plugin/types";
@@ -41,11 +43,27 @@ export type ManagedViewBase = {
 export type ViewSource = {
 	id: string;
 	manifest: PluginManifest;
+	/** 插件目录(绝对路径), 用于实时探测 README.md */
+	path: string;
 	status: PluginStatus;
 };
 
+/**
+ * README.md 是插件目录里的静态文件, 不是实体状态: 每次投影都实时探测文件。
+ *
+ * 曾把它缓存到实体上, 但 Bot 宿在清单不变/启用态时扫描会保留旧实体, 于是文件
+ * 变动后按钮永远不更新, 只有重启重建实体才好 —— 与图标接口实时读文件同口径。
+ */
+export function hasReadmeFile(pluginDir: string): boolean {
+	try {
+		return fs.statSync(path.resolve(pluginDir, "README.md")).isFile();
+	} catch {
+		return false;
+	}
+}
+
 /** 把清单与运行态投影成 WebUI 视图的共通部分 */
-export function toManagedView(entity: ViewSource, hasConfig: boolean, hasReadme: boolean): ManagedViewBase {
+export function toManagedView(entity: ViewSource, hasConfig: boolean): ManagedViewBase {
 	const manifest = entity.manifest;
 	return {
 		id: entity.id,
@@ -54,7 +72,7 @@ export function toManagedView(entity: ViewSource, hasConfig: boolean, hasReadme:
 		author: manifest.author,
 		description: manifest.description,
 		hasConfig,
-		hasReadme,
+		hasReadme: hasReadmeFile(entity.path),
 		status: toViewStatus(entity.status),
 	};
 }
@@ -62,7 +80,7 @@ export function toManagedView(entity: ViewSource, hasConfig: boolean, hasReadme:
 /**
  * 插件在 WebUI 中的视图数据: 清单里的展示字段 + 运行状态
  *
- * 不直接返回 Plugin/manifest: manifest.path 是服务器本地绝对路径, 对前端无用;
+ * 不直接返回 Plugin/manifest: 实体的 path 是服务器本地绝对路径, 对前端无用;
  * 前端真正关心的"有没有配置""现在是启用还是停用"也不在清单里。
  */
 export type PluginView = ManagedViewBase & {
@@ -108,7 +126,7 @@ export function buildPluginViews(bot: Bot): PluginList {
 
 function toPluginView(plugin: Plugin): PluginView {
 	return {
-		...toManagedView(plugin, plugin.config !== null, plugin.readme !== null),
+		...toManagedView(plugin, plugin.config !== null),
 		type: plugin.type,
 		scope: plugin.scope,
 	};

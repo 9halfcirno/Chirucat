@@ -16,9 +16,6 @@ export type PluginManifest = {
 	name?: string;
 	type?: PluginType;
 	description?: string;
-
-	path: string;
-
 	main: string;
 
 	/**
@@ -38,6 +35,7 @@ export type PluginManifest = {
 
 export type PluginOption = {
 	manifest: PluginManifest,
+	path: string;
 	/** 插件模块, 由 PluginManager.load 加载后填充 */
 	module?: PluginModule,
 	/** 插件来源目录 */

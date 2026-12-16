@@ -1,10 +1,11 @@
-/* ---- Toast 轻提示: 右上角堆叠 ---- */
+/* ---- Toast 轻提示: 右下角堆叠 ---- */
 
-/* 全局容器: 固定在视口右上角, 从上到下排列;
-   移除任意一条后, 其余 toast 在 flex 布局下自动向上补位 */
+/* 全局容器: 固定在视口右下角, 从下往上排列;
+   移除任意一条后, 其余 toast 在 flex 布局下自动向下补位。
+   避开右上角 —— 那里正好是弹窗的关闭/最大化按钮, toast 会挡住它们 */
 #toast-container {
 	position: fixed;
-	top: var(--sp-3);
+	bottom: var(--sp-3);
 	right: var(--sp-3);
 	z-index: var(--z-toast);
 

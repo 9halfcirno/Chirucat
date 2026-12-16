@@ -20,6 +20,7 @@ export class Plugin extends ManagedEntity<PluginContext, PluginModule> {
 	constructor(option: PluginOption) {
 		super({
 			manifest: option.manifest,
+			path: option.path,
 			loggerName: "Plugin",
 			label: "插件",
 			tag: option.bot.id,
