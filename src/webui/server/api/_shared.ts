@@ -1,3 +1,6 @@
+import fs from "fs/promises";
+import path from "path";
+
 import type { Core } from "../../../core";
 import type { Bot } from "../../../bot/bot";
 import type { ConfigValues } from "../../../config/types";
@@ -144,6 +147,181 @@ export async function savePluginConfig(
 
 	// 回传规范化后的值: 隐藏项、缺失键已被补齐, 便于前端与后端对齐
 	return { success: true, config: config.values() };
+}
+
+export const FAVICON_TYPES = [
+	".png",
+	".jpg",
+	".gif",
+	".webp",
+	".svg",
+	".ico",
+	".bmp",
+	".jpeg",
+] as const
+
+export type FaviconExt = (typeof FAVICON_TYPES)[number]
+
+export const FAVICON_MIME_MAP: Record<FaviconExt, string> = {
+	".png": "image/png",
+	".jpg": "image/jpeg",
+	".jpeg": "image/jpeg",
+	".gif": "image/gif",
+	".webp": "image/webp",
+	".svg": "image/svg+xml",
+	".ico": "image/x-icon",
+	".bmp": "image/bmp",
+}
+
+export interface FaviconResult {
+	/** 完整路径（returnFullPath 为 true 时）或文件名 */
+	path: string
+	/** 原始文件名 */
+	fileName: string
+	/** 小写扩展名，如 ".png" */
+	ext: FaviconExt
+	/** 对应的 MIME 类型，如 "image/png" */
+	mimeType: string
+}
+
+export interface FindFaviconOptions {
+	/** 允许的扩展名列表，默认 FAVICON_TYPES */
+	types?: readonly string[]
+	/** 是否返回完整路径，默认 true */
+	returnFullPath?: boolean
+}
+
+function isFaviconExt(ext: string, allowed: readonly string[]): ext is FaviconExt {
+	return allowed.includes(ext) && ext in FAVICON_MIME_MAP
+}
+
+/**
+ * 读取指定目录下的 favicon 或 icon 文件，优先匹配 `icon` + `.png` 组合
+ */
+export async function findFavicon(
+	dirPath: string,
+	options: FindFaviconOptions = {},
+): Promise<FaviconResult | null> {
+	const types = (options.types ?? FAVICON_TYPES).map((t) => t.toLowerCase())
+	const returnFullPath = options.returnFullPath ?? true
+
+	let entries
+	try {
+		entries = await fs.readdir(dirPath, { withFileTypes: true })
+	} catch (err: unknown) {
+		const code = (err as NodeJS.ErrnoException)?.code
+		if (code === "ENOENT" || code === "ENOTDIR") return null
+		throw err
+	}
+
+	const candidates = entries
+		.filter((entry) => entry.isFile())
+		.map((entry) => {
+			const ext = path.extname(entry.name).toLowerCase()
+			const baseName = path.basename(entry.name, path.extname(entry.name)).toLowerCase()
+			return {
+				fileName: entry.name,
+				baseName,
+				ext,
+			}
+		})
+		.filter((item): item is { fileName: string; baseName: string; ext: FaviconExt } =>
+			isFaviconExt(item.ext, types),
+		)
+
+	if (candidates.length === 0) return null
+
+	/**
+	 * 优先级打分（数字越小优先级越高）：
+	 * 0: 含 "icon" + ".png"
+	 * 1: 含 "icon" + 其他支持后缀
+	 * 2: 含 "favicon" + ".png"
+	 * 3: 含 "favicon" + 其他支持后缀
+	 * 4: 其他支持后缀的图片
+	 */
+	function getScore(item: { baseName: string; ext: FaviconExt }): number {
+		const hasIcon = item.baseName.includes("icon")
+		const hasFavicon = item.baseName.includes("favicon")
+		const isPng = item.ext === ".png"
+
+		if (hasIcon && isPng) return 0
+		if (hasIcon) return 1
+		if (hasFavicon && isPng) return 2
+		if (hasFavicon) return 3
+		return 4
+	}
+
+	candidates.sort((a, b) => {
+		const scoreDiff = getScore(a) - getScore(b)
+		if (scoreDiff !== 0) return scoreDiff
+
+		const aExact = a.baseName === "icon" || a.baseName === "favicon" ? 0 : 1
+		const bExact = b.baseName === "icon" || b.baseName === "favicon" ? 0 : 1
+		if (aExact !== bExact) return aExact - bExact
+
+		const extDiff = types.indexOf(a.ext) - types.indexOf(b.ext)
+		if (extDiff !== 0) return extDiff
+
+		return a.fileName.localeCompare(b.fileName)
+	})
+
+	const best = candidates[0]!;
+	return {
+		path: returnFullPath ? path.join(dirPath, best.fileName) : best.fileName,
+		fileName: best.fileName,
+		ext: best.ext,
+		mimeType: FAVICON_MIME_MAP[best.ext],
+	}
+}
+
+function hashString(str: string): number {
+	let h = 2166136261;
+	for (let i = 0; i < str.length; i++) {
+		h ^= str.charCodeAt(i);
+		h = Math.imul(h, 16777619);
+	}
+	return h >>> 0;
+}
+
+/**
+ * 根据插件唯一标识生成对称像素 SVG 的 data URI，可直接赋值给 <img src="...">
+ */
+export function createPluginIdenticonDataUri(seed: string, foregroundColor?: string): string {
+	const hash = hashString(seed);
+	const hue = hash % 360;
+	// 如果外面不传固定颜色，就按哈希自动生成一个适合暗色面板的高辨识度色调
+	const fill = foregroundColor ?? `hsl(${hue}, 68%, 62%)`;
+
+	// 5x5 左右对称网格，只需决定前 3 列（15 bit）
+	let activeCount = 0;
+	const rects: string[] = [];
+
+	for (let row = 0; row < 5; row++) {
+		const cols: boolean[] = [];
+		for (let col = 0; col < 3; col++) {
+			const bit = ((hash >>> (row * 3 + col)) & 1) === 1;
+			cols.push(bit);
+		}
+		cols.push(cols[1]!, cols[0]!);
+
+		for (let col = 0; col < 5; col++) {
+			if (cols[col]) {
+				activeCount++;
+				// 留出 1 单位内边距，让图案在圆形容器里不会贴边被裁掉
+				rects.push(`<rect x="${col + 1}" y="${row + 1}" width="1" height="1" />`);
+			}
+		}
+	}
+
+	// 兜底：防止极少数情况格子太少显得空荡荡
+	if (activeCount < 4) {
+		rects.push(`<rect x="3" y="3" width="1" height="1" rx="0.18"/>`);
+	}
+
+	// viewBox="0 0 7 7" 给四周留了 1 单位安全边距，放进圆形图标里超协调
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 7 7" fill="${fill}">${rects.join("")}</svg>`;
+
+	return svg;
 }
 
 /**

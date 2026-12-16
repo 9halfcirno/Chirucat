@@ -131,13 +131,15 @@ export function createPluginSection(label, items, opts) {
  * 单个插件卡片
  *
  * @param {object} item 插件视图数据
- *   (id / name / version / author / description / type / hasConfig / status)
+ *   (id / name / version / author / description / type / hasConfig / hasReadme / status)
  * @param {object} opts
  * @param {boolean} opts.toggleable 开关是否可用(如 Bot 未运行时置灰)
  * @param {string} [opts.toggleHint] 开关不可用时的提示文案
  * @param {(item: object, target: boolean) => Promise<boolean>|boolean} opts.onToggle
  *   点击开关的回调, 收到卡片数据与目标状态, 返回实际生效的状态; 抛错则提示并回弹
  * @param {(item: object) => void} [opts.onConfig] 点击配置按钮的回调(打开配置弹窗)
+ * @param {(item: object) => void} [opts.openReadme] 点击说明按钮的回调
+ * @param {(item: object) => string} [opts.getIconUrl] 获取插件的图标的url
  * @returns {HTMLElement}
  */
 export function createPluginCard(item, opts) {
@@ -149,9 +151,20 @@ export function createPluginCard(item, opts) {
 	// 依赖连带时前端按 id 找到关联卡片, 逐个对齐运行态(不必重绘整页)
 	card.dataset.pluginId = item.id
 
-	// ---- 头部: 名称在左, 配置入口与启停开关在右 ----
+	// ==================== 左侧主内容区 ====================
+	const main = document.createElement("div")
+	main.className = "plugin-card-main"
+
+	// ---- 头部: 名称在左, 运行状态在右 ----
 	const cardHead = document.createElement("div")
 	cardHead.className = "plugin-card-head"
+
+	const icon = document.createElement("img")
+	icon.className = "plugin-card-icon"
+	icon.src = opts.getIconUrl(item);
+	icon.title = item.id
+	icon.dataset.type = TYPE_META[item.type] ? item.type : "normal"
+	cardHead.append(icon)
 
 	const name = document.createElement("div")
 	name.className = "plugin-card-name"
@@ -159,71 +172,11 @@ export function createPluginCard(item, opts) {
 	name.title = item.id
 	cardHead.append(name)
 
-	// 只有有README.md的插件才展示介绍/说明
-	if (item.hasReadme) {
-		const readmeBtn = createIconButton("/img/icons/info.svg", () => {
-			opts.openReadme(item);
-		})
-		readmeBtn.classList.add("plugin-card-readme")
-		readmeBtn.title = "查看插件说明"
-		readmeBtn.setAttribute("aria-label", "查看插件说明")
-		cardHead.append(readmeBtn)
-	}
-
-	// 只有声明了配置定义的插件才给出配置入口
-	const configBtn = createIconButton("/img/icons/setting.svg", () => {
-		if (item.hasConfig) opts.onConfig?.(item)
-		else toast(`${item.type === "service" ? "服务插件" : "插件"} ${item.name || item.id} 没有可配置项`)
-	})
-	configBtn.disabled = !item.hasConfig
-	configBtn.classList.add("plugin-card-config")
-	configBtn.title = "修改插件配置"
-	configBtn.setAttribute("aria-label", "修改插件配置")
-	cardHead.append(configBtn)
-
-	// 运行状态文本: 显示在开关左侧。需在 toggle 里被引用, 故先创建
+	// 运行状态文本: 留在左侧头部右侧, 需在 toggle 里被引用, 故先创建
 	const statusEl = document.createElement("span")
 	statusEl.className = "plugin-card-status"
 	paintStatus(statusEl, status)
 	cardHead.append(statusEl)
-
-	/**
-	 * 开关回调: 返回实际生效的运行态, 失败则回到原状态
-	 * @param {PointerEvent} _ 事件(未使用)
-	 * @param {boolean} target 目标状态
-	 */
-	async function toggle(_, target) {
-		try {
-			const next = await opts.onToggle(item, target)
-			status = next === true ? "enabled" : "disabled"
-			paintStatus(statusEl, status)
-			paintSwitch(swh, status, opts.toggleable, opts.toggleHint)
-			return status === "enabled"
-		} catch (e) {
-			// 请求被拒(插件起不来/未注册等): 运行态没变, 开关回到原处
-			toast(`切换插件状态失败: ${e.message}`, { type: "error", duration: 5000 })
-			return status === "enabled"
-		}
-	}
-
-	const swh = createDotSwitch(toggle, status === "enabled")
-	swh.classList.add("plugin-card-switch")
-	paintSwitch(swh, status, opts.toggleable, opts.toggleHint)
-	cardHead.append(swh)
-
-	/**
-	 * 从外部对齐运行态(插件依赖连带)
-	 *
-	 * 卡片与 dot-switch 各持一份状态闭包, 必须一起更新: 只改徽章/class 的话,
-	 * 下次点这个开关会按旧状态取反, 发出与所见相反的意图。
-	 * @param {boolean} next true 为启用
-	 */
-	card.setPluginStatus = (next) => {
-		status = next === true ? "enabled" : "disabled"
-		paintStatus(statusEl, status)
-		paintSwitch(swh, status, opts.toggleable, opts.toggleHint)
-		swh.setState?.(next === true)
-	}
 
 	// ---- 第一行: id + 作者 + 版本 ----
 	const meta = document.createElement("div")
@@ -263,9 +216,80 @@ export function createPluginCard(item, opts) {
 	const desc = document.createElement("p")
 	desc.className = "plugin-card-desc"
 	desc.textContent = item.description || "无描述"
+	desc.title = item.description
 
-	card.append(cardHead, meta, kind, desc)
+	main.append(cardHead, meta, kind, desc)
+
+	// ==================== 右侧操作条 ====================
+	const actions = document.createElement("div")
+	actions.className = "plugin-card-actions"
+
+	/**
+	 * 开关回调: 返回实际生效的运行态, 失败则回到原状态
+	 * @param {PointerEvent} _ 事件(未使用)
+	 * @param {boolean} target 目标状态
+	 */
+	async function toggle(_, target) {
+		try {
+			const next = await opts.onToggle(item, target)
+			status = next === true ? "enabled" : "disabled"
+			paintStatus(statusEl, status)
+			paintSwitch(swh, status, opts.toggleable, opts.toggleHint)
+			return status === "enabled"
+		} catch (e) {
+			// 请求被拒(插件起不来/未注册等): 运行态没变, 开关回到原处
+			toast(`切换插件状态失败: ${e?.message ?? String(e)}`, { type: "error", duration: 5000 })
+			return status === "enabled"
+		}
+	}
+
+	const swh = createDotSwitch(toggle, status === "enabled")
+	swh.classList.add("plugin-card-switch")
+	paintSwitch(swh, status, opts.toggleable, opts.toggleHint)
+	actions.append(swh)
+
+	// 只有声明了配置定义的插件才给出配置入口
+	const configBtn = createIconButton("/img/icons/setting.svg", () => {
+		if (item.hasConfig) opts.onConfig?.(item)
+		else toast(`${item.type === "service" ? "服务插件" : "插件"} ${item.name || item.id} 没有可配置项`)
+	})
+	configBtn.disabled = !item.hasConfig
+	configBtn.classList.add("plugin-card-config")
+	configBtn.title = "修改插件配置"
+	configBtn.setAttribute("aria-label", "修改插件配置")
+	actions.append(configBtn)
+
+	// 只有有README.md的插件才展示介绍/说明
+	if (item.hasReadme) {
+		const readmeBtn = createIconButton("/img/icons/info.svg", () => {
+			opts.openReadme?.(item)
+		})
+		readmeBtn.classList.add("plugin-card-readme")
+		readmeBtn.title = "查看插件说明"
+		readmeBtn.setAttribute("aria-label", "查看插件说明")
+		actions.append(readmeBtn)
+	}
+
+	/**
+	 * 从外部对齐运行态(插件依赖连带)
+	 *
+	 * 卡片与 dot-switch 各持一份状态闭包, 必须一起更新: 只改徽章/class 的话,
+	 * 下次点这个开关会按旧状态取反, 发出与所见相反的意图。
+	 * @param {boolean} next true 为启用
+	 */
+	card.setPluginStatus = (next) => {
+		status = next === true ? "enabled" : "disabled"
+		paintStatus(statusEl, status)
+		paintSwitch(swh, status, opts.toggleable, opts.toggleHint)
+		swh.setState?.(next === true)
+	}
+
+	card.append(main, actions)
 	return card
+}
+
+function getPluginIconUrl(bot, plugin) {
+	return `/api/bot/plugin/icon?bot=${encodeURIComponent(bot)}&plugin=${encodeURIComponent(plugin)}`
 }
 
 /**

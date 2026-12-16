@@ -215,7 +215,8 @@
 }
 
 /* ---- 插件卡片 ----
-   结构: 头部 (名称 + 操作) / 第一行 (作者·版本) / 第二行 (类型·状态) / 描述 */
+   结构: 左侧主区 (头部[名称·状态] / 第一行[id·作者·版本] / 第二行[类型] / 描述)
+         右侧操作条 (开关 / 配置 / 说明) */
 
 .plugin-card {
 	box-sizing: border-box;
@@ -225,20 +226,62 @@
 	min-width: 0;
 
 	display: flex;
+	flex-direction: row;
+	align-items: stretch;
+	gap: var(--sp-2);
+	padding: var(--sp-3);
+}
+
+/* 左侧主内容区 */
+.plugin-card-main {
+	flex: 1;
+	min-width: 0;
+
+	display: flex;
 	flex-direction: column;
 	gap: 5px;
-	padding: var(--sp-3);
 }
 
 .plugin-card-head {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--sp-3);
+}
+
+.plugin-card-icon {
+	flex-shrink: 0;
+	width: 36px;
+	height: 36px;
+	border-radius: 50%;
+	/* 内环直接用 border */
+	border: 3px solid currentColor;
+	/* 外环用 spread-radius 模拟：4px 透明间隙 + 2px 边框 */
+	box-shadow:
+		0 0 0 3px var(--bg-panel),
+		/* 间隙背景色 */
+		0 0 0 4px currentColor;
+}
+
+/* 类型着色: 适配器 / 服务插件 / 普通插件各用一套色系, 便于一眼区分 */
+.plugin-card-icon[data-type="adapter"] {
+	color: var(--type-adapter);
+	background: var(--type-adapter-soft);
+}
+
+.plugin-card-icon[data-type="service"] {
+	color: var(--type-service);
+	background: var(--type-service-soft);
+}
+
+.plugin-card-icon[data-type="normal"] {
+	color: var(--type-normal);
+	background: var(--type-normal-soft);
 }
 
 .plugin-card-name {
 	flex: 1;
 	font-weight: 600;
+	font-size: var(--fs-lg);
 	color: var(--fg);
 
 	min-width: 0;
@@ -247,12 +290,28 @@
 	white-space: nowrap;
 }
 
-.plugin-card-head .icon-btn {
+/* 右侧窄操作条 */
+.plugin-card-actions {
+	flex-shrink: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	/* gap: 6px; */
+
+	padding-left: var(--sp-1);
+	border-left: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+}
+
+.plugin-card-actions .dot-switch {
+	margin-bottom: var(--sp-2);
+}
+
+.plugin-card-actions .icon-btn {
 	width: var(--ctl-h);
 	height: var(--ctl-h);
 }
 
-/* 第一行: 作者 + 版本 */
+/* 第一行: id + 作者 + 版本 */
 .plugin-card-meta {
 	display: flex;
 	align-items: baseline;
@@ -285,7 +344,7 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* 第二行: 类型 (图标 + 文案) + 运行状态 */
+/* 第二行: 类型 (图标 + 文案) */
 .plugin-card-kind {
 	display: flex;
 	align-items: center;
@@ -328,9 +387,10 @@
 	background: var(--type-normal-soft);
 }
 
-/* 运行状态: 纯文本 + 语义色, 位于开关左侧 */
+/* 运行状态: 纯文本 + 语义色, 位于左侧头部右侧 */
 .plugin-card-status {
 	flex-shrink: 0;
+	font-size: var(--fs-xs);
 	color: var(--fg-subtle);
 }
 
@@ -344,21 +404,29 @@
 }
 
 .plugin-card-desc {
+	--desc-lh: 1.45;
+	--desc-lines: 4;
+
 	margin: 0;
 	font-size: var(--fs-sm);
-	color: var(--fg-subtle);
+	line-height: var(--desc-lh);
 
-	/* flex 子项默认 min-width: auto。不归零的话, -webkit-box 的最小宽度会取
-	   近乎整行文本宽度 (而不是断行后的宽度), 一段长描述就能把卡片连同整个
-	   网格一起顶破 —— 这正是"全局插件正常、Bot 私有插件出横向滚动条"的原因:
-	   前者 manifest 里没有 description, 后者有长描述。 */
+	/* 固定 4 行高度：不足 4 行也保留 4 行空间，超出 4 行裁剪 */
+	height: calc(var(--desc-lines) * 1em * var(--desc-lh));
+	min-height: calc(var(--desc-lines) * 1em * var(--desc-lh));
+
+	color: var(--fg-subtle);
 	min-width: 0;
 
-	/* 描述最多两行, 避免长文案把卡片撑得过高 */
+	/* 最多显示 5 行并显示省略号 */
 	display: -webkit-box;
-	line-clamp: 2;
 	-webkit-box-orient: vertical;
+	-webkit-line-clamp: var(--desc-lines);
+	line-clamp: var(--desc-lines);
 	overflow: hidden;
+
+	/* 防止超长无空格单词/URL/符号撑破行宽 */
+	overflow-wrap: anywhere;
 }
 
 /* ==================== 插件配置弹窗 ==================== */

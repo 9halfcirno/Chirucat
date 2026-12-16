@@ -1,8 +1,8 @@
 import type { WebUIAPI } from "../../../types";
-import { fail, requireBot, requireCore, requirePluginConfig } from "../../_shared";
+import { fail, requireBot, requireCore } from "../../_shared";
 
 /**
- * 获取插件配置
+ * 获取插件README
  *
  * POST
  * 请求体
@@ -30,8 +30,6 @@ const api: WebUIAPI = {
 					: `插件 ${id} 不存在`,
 			);
 		}
-		const { config, define } = await requirePluginConfig(
-			plugin, "插件", (p) => bot.plugin.setupConfig(p));
 
 		return {
 			success: true,

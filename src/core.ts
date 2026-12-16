@@ -354,9 +354,8 @@ export class Core {
 		// (services 没卸载会留下运行中的定时器, webui 没关会占着端口),
 		// 也不能让外部拿到"半释放"的实例, 因此释放与清空分置 try/finally 两侧
 		try {
-			this.internalDB?.close(); // 关闭数据库连接
-			await this.bot.dispose(); // 停止所有Bot, 并释放状态文件监听
-			await this.services.dispose(); // 卸载服务插件(基础设施最后倒, 与启动顺序相反)
+			await this.bot.dispose().catch(r => logger.error(`关闭 Bot 时异常: `, r)); // 停止所有Bot, 并释放状态文件监听
+			await this.services.dispose().catch(r => logger.error(`关闭 Service 时异常: `, r)); // 卸载服务插件(基础设施最后倒, 与启动顺序相反)
 
 			logger.log(`正在停止所有Cron任务, 并等待运行中任务完成`)
 			this.cron?.stopAll(); // 停止所有调度
@@ -365,6 +364,7 @@ export class Core {
 			await this.webui?.close() // 停止webui
 			this.settings.close(); // 释放设置域(含值文件监听)
 			this.statistics?.close(); // 冲刷统计缓冲并关闭数据库
+			this.internalDB?.close(); // 关闭数据库连接
 		} catch (e) {
 			logger.error("关闭 Core 时出错:", e);
 		} finally {

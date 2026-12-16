@@ -92,6 +92,7 @@ export default {
 				onToggle: togglePlugin,
 				onConfig: openConfig,
 				openReadme: openReadme,
+				getIconUrl: getIconUrl
 			}
 
 			body.replaceChildren(
@@ -157,6 +158,10 @@ export default {
 				label: "插件",
 				load: () => postJSON("/api/bot/plugin/readme", { bot: bot.id, plugin: item.id }),
 			})
+		}
+
+		function getIconUrl(item) {
+			return `/api/bot/plugin/icon?bot=${encodeURIComponent(bot.id)}&plugin=${item.id}`
 		}
 
 		void reload(false)

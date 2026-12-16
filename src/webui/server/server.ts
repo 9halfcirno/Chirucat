@@ -9,7 +9,7 @@ import { StateError } from "../../errors/state-error";
 import { AUTH_COOKIE, TOKEN_TTL_MS, readAuthToken, safeEqualPassword, signToken, verifyToken } from "./auth";
 import { root } from "../../utils/root";
 import type { Core } from "../../core";
-import type { WebUIAPI, WebUIFrontConfig } from "./types";
+import type { BufferResponse, WebUIAPI, WebUIFrontConfig } from "./types";
 import { ServicePageRegistry, type ServicePageDef, type ServicePageView } from "./service-pages";
 
 /**
@@ -675,6 +675,9 @@ export class WebUIServer {
 				res.status(204).end();
 			} else if (typeof result === "string") {
 				res.send(result);
+			} else if ((result as BufferResponse).buffer && (result as BufferResponse).type) { // 我写了什么一坨屎
+				res.set("Content-Type", (result as BufferResponse).type);
+				res.send((result as BufferResponse).buffer);
 			} else {
 				res.json(result);
 			}

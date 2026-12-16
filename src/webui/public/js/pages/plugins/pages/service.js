@@ -1,4 +1,4 @@
-import { createError, createPluginSection, createSpinner, openConfigDialog, postJSON } from "../../../spa/components/plugin-card.js"
+import { createError, createPluginSection, createSpinner, openReadmeDialog, openConfigDialog, postJSON } from "../../../spa/components/plugin-card.js"
 import { createIconButton } from "../../../spa/components/icon-button.js"
 import { syncServicePages } from "../../../spa/service-pages.js"
 import toast from "../../../spa/toast.js"
@@ -63,6 +63,8 @@ export function renderServices(div) {
 			toggleable: true,
 			onToggle: toggleService,
 			onConfig: openConfig,
+			openReadme: openReadme,
+			getIconUrl: getIconUrl
 		}))
 	}
 
@@ -111,6 +113,18 @@ export function renderServices(div) {
 			load: () => postJSON("/api/service/config/get", { service: item.id }),
 			save: (config) => postJSON("/api/service/config/update", { service: item.id, config }),
 		})
+	}
+
+	function openReadme(item) {
+		void openReadmeDialog({
+			title: `${item.name || item.id}的README`,
+			label: "插件",
+			load: () => postJSON("/api/service/readme", { service: item.id }),
+		})
+	}
+
+	function getIconUrl(item) {
+		return `/api/service/icon?plugin=${item.id}`;
 	}
 
 	void reload(false)

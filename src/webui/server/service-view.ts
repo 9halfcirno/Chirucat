@@ -34,7 +34,7 @@ function toServiceView(service: Service): ServiceView {
 	// 按清单声明判断, 而不是看当前是否装配成功: 服务停用时会清空 config,
 	// 用运行态判断会让停用后的服务再也点不开配置 —— 读取配置的接口本就会重新装配。
 	return {
-		...toManagedView(service, Boolean(service.manifest.config)),
+		...toManagedView(service, Boolean(service.manifest.config), service.readme !== null),
 		type: "service",
 	};
 }
