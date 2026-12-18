@@ -4,7 +4,7 @@ import type { ButtonRow } from "../../src/protocols/button";
 import type { ActionErrorCode } from "../../src/protocols/errors";
 import type { MessageBlockSend } from "../../src/protocols/message-block";
 import type Logger from "../../src/utils/logger";
-import type { QQApi } from "./api";
+import { type QQApi, QQApiError } from "./api";
 import { splitSendBlocks, stringifyContent } from "./codec";
 import type { ImageMaterialCache } from "./image-cache";
 import { MSG_TYPE_MEDIA, MSG_TYPE_TEXT, PLATFORM, QQ_FILE_TYPE } from "./config";
@@ -259,7 +259,23 @@ function errorMessage(e: unknown): string {
 	return e instanceof Error ? e.message : String(e);
 }
 
-/** 同一 msg_id 允许的被动回复条数, 超出后平台不再接受, 只能退回主动消息 */
+/**
+ * API 调用异常 -> 框架错误码
+ *
+ * {@link QQApiError} 在 REST 层已经按 HTTP 状态与平台业务错误码完成映射,
+ * 这里直接透传; 非 API 异常按适配器异常收口, 不落到 UNKNOWN_ERROR。
+ */
+function apiErrorCode(e: unknown): ActionErrorCode {
+	return e instanceof QQApiError ? e.code : "ADAPTER_ERROR";
+}
+
+/**
+ * 同一 msg_id 允许的被动回复条数, 超出后不再带凭证, 退回主动消息
+ *
+ * 官方口径(20261117 变更后): 普通群 5 次, 单聊(C2C) 4 次,
+ * 开发者任群主/管理员的群 50 次。这里统一取保守值 5:
+ * 宁可早一步退回主动消息, 不赌平台的宽限与身份判定。
+ */
 const PASSIVE_SEQ_LIMIT = 5;
 
 /**
@@ -268,7 +284,7 @@ const PASSIVE_SEQ_LIMIT = 5;
  * 两种凭证, 二选一(官方口径):
  * - `event_id`: 事件凭证(按钮回调等), 从事件最外层的id获取, 平台自行管理时效
  *   (40034026 event_id已过期 / 40034027 该事件不支持回复消息);
- * - `msg_id`: 消息凭证, 从消息事件的 d.id 获取, 60 分钟窗口(290s留余量)内有效。
+ * - `msg_id`: 消息凭证, 从消息事件的 d.id 获取, 60 分钟窗口(本地按 59 分钟裁剪)内有效。
  *
  * `msg_seq` 两种凭证都分配: 同一凭证的多条回复需要互不相同的序号,
  * 否则触发 40054005 消息被去重。
@@ -329,7 +345,7 @@ async function sendText(
 		// 被动凭证随错误一起打出: 40034024(msg_id无效) / 40034025~27(event_id)这类
 		// 失败要第一时间看到用的凭证形态
 		deps.logger.error(`发送文本消息失败(被动凭证: ${ref.msg_id ?? ref.event_id ?? "无"}): ${msg}`);
-		return { success: false, code: "UNKNOWN_ERROR", error: msg };
+		return { success: false, code: apiErrorCode(e), error: msg };
 	}
 }
 
@@ -353,7 +369,7 @@ async function sendMedia(
 	} catch (e) {
 		const msg = explainSendError(errorMessage(e), ref.msg_id !== undefined);
 		deps.logger.error(`发送富媒体消息失败: ${msg}`);
-		return { success: false, code: "UNKNOWN_ERROR", error: msg };
+		return { success: false, code: apiErrorCode(e), error: msg };
 	}
 }
 
@@ -524,7 +540,7 @@ const handleMessageDelete: QQActionHandler<"message.delete"> = async (action, _e
 	} catch (e) {
 		const msg = errorMessage(e);
 		deps.logger.error(`撤回消息失败: ${msg}`);
-		return { success: false, code: "UNKNOWN_ERROR", error: msg };
+		return { success: false, code: apiErrorCode(e), error: msg };
 	}
 };
 
@@ -567,12 +583,42 @@ const handleInteractionRespond: QQActionHandler<"interaction.respond"> = async (
 	}
 };
 
+/**
+ * member.list
+ *
+ * QQ 官方机器人 v2 的群成员列表接口长期处于内测状态, 未对普通机器人开放;
+ * 私聊会话则根本没有成员列表概念(按"调用方类别错误"返回 PARAMS_INVALID)。
+ * 内测接口开放后在此接入, 顺手把 v2 端点补进 api.ts 即可。
+ */
+const handleMemberList: QQActionHandler<"member.list"> = async (action, _extra, deps) => {
+	const resolved = resolveTarget(deps.ctx, action.session);
+	if (!resolved.ok) {
+		deps.logger.error(`获取成员列表失败: ${resolved.error}`);
+		return { success: false, error: resolved.error, code: resolved.code };
+	}
+
+	if (resolved.target.type !== "group") {
+		return {
+			success: false,
+			error: "私聊会话没有成员列表, 仅群会话支持 member.list",
+			code: "PARAMS_INVALID"
+		};
+	}
+
+	return {
+		success: false,
+		error: "QQ 官方机器人的群成员列表接口(v2)仍在内测, 尚未开放",
+		code: "ACTION_UNSUPPORTED"
+	};
+};
+
 /** 全部动作实现 */
 export const QQ_ACTIONS: QQActionHandlers = {
 	"message.send": handleMessageSend,
 	"message.delete": handleMessageDelete,
 	"message.update": handleMessageUpdate,
-	"interaction.respond": handleInteractionRespond
+	"interaction.respond": handleInteractionRespond,
+	"member.list": handleMemberList
 };
 
 /**
@@ -629,5 +675,6 @@ export function registerQQActions(router: ActionRouter): ActionRouter {
 	router.register("message.delete", QQ_ACTIONS["message.delete"]);
 	router.register("message.update", QQ_ACTIONS["message.update"]);
 	router.register("interaction.respond", QQ_ACTIONS["interaction.respond"]);
+	router.register("member.list", QQ_ACTIONS["member.list"]);
 	return router;
 }

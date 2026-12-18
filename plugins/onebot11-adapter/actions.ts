@@ -1,5 +1,6 @@
 import type { AdapterContext } from "../../src/plugin/contexts/adapter-context";
 import type { ActionResponses, BotActions } from "../../src/protocols/actions";
+import type { Member } from "../../src/protocols/action/member-list";
 import type { ActionErrorCode } from "../../src/protocols/errors";
 import type { SessionType } from "../../src/entity/session";
 import type Logger from "../../src/utils/logger";
@@ -256,12 +257,85 @@ const handleInteractionRespond: Ob11ActionHandler<"interaction.respond"> = async
 	};
 };
 
+/**
+ * member.list
+ *
+ * OneBot11 的 `get_group_member_list` 没有服务端分页, 协议端一次返回全部
+ * 成员, 因此本实现永远是单页(响应不带 nextCursor), `limit` 被无视 ——
+ * 调用方的翻页契约只看 nextCursor, 与平台是否真的分页无关。
+ *
+ * 私聊会话没有成员列表概念, 按"调用方类别错误"返回 PARAMS_INVALID。
+ */
+const handleMemberList: Ob11ActionHandler<"member.list"> = async (action, _extra, deps) => {
+	const resolved = resolveTarget(deps.ctx, action.session);
+	if (!resolved.ok) {
+		deps.logger.error(`获取成员列表失败: ${resolved.error}`);
+		return { success: false, error: resolved.error, code: resolved.code };
+	}
+
+	if (resolved.target.type !== "group") {
+		return {
+			success: false,
+			error: "私聊会话没有成员列表, 仅群会话支持 member.list",
+			code: "PARAMS_INVALID"
+		};
+	}
+
+	try {
+		const list = await deps.connection.callApi(
+			"get_group_member_list",
+			{ group_id: resolved.target.numericId },
+			deps.getSendTimeout()
+		);
+
+		if (!Array.isArray(list)) {
+			const detail = JSON.stringify(list);
+			deps.logger.error(`get_group_member_list 响应不是成员数组: ${detail}`);
+			return {
+				success: false,
+				code: "PLATFORM_RESPONSE_ERROR",
+				error: `OneBot API 响应不是成员数组: ${detail}`
+			};
+		}
+
+		const members: Member[] = [];
+		for (const raw of list) {
+			// 身份是成员条目的底线: 没有 user_id 的条目无法被框架定位, 丢弃
+			const platformId = raw?.user_id !== undefined && raw?.user_id !== null ? String(raw.user_id) : "";
+			if (!platformId) continue;
+
+			// 展示名: 群名片优先(群内看到的就是它), 其次QQ昵称; 都没有就缺省
+			const card = typeof raw?.card === "string" ? raw.card.trim() : "";
+			const nickname = typeof raw?.nickname === "string" ? raw.nickname.trim() : "";
+			const name = card || nickname;
+
+			const member: Member = { id: deps.codec.resolveUserId(platformId) };
+			if (name) member.name = name;
+			members.push(member);
+		}
+
+		return { success: true, members };
+	} catch (e) {
+		const msg = errorMessage(e);
+
+		// 只读调用, 超时重试是安全的(与发送不同, 不存在重复副作用)
+		if (isTimeoutError(e)) {
+			deps.logger.warn(`获取成员列表超时: ${msg}`);
+			return { success: false, code: "REQUEST_TIMEOUT", error: `获取成员列表超时, 可安全重试 (${msg})` };
+		}
+
+		deps.logger.error(`获取成员列表失败: ${msg}`);
+		return { success: false, code: "PLATFORM_ERROR", error: msg };
+	}
+};
+
 /** 全部动作实现 */
 export const OB11_ACTIONS: Ob11ActionHandlers = {
 	"message.send": handleMessageSend,
 	"message.delete": handleMessageDelete,
 	"message.update": handleMessageUpdate,
-	"interaction.respond": handleInteractionRespond
+	"interaction.respond": handleInteractionRespond,
+	"member.list": handleMemberList
 };
 
 /**
@@ -317,5 +391,6 @@ export function registerOb11Actions(router: ActionRouter): ActionRouter {
 	router.register("message.delete", OB11_ACTIONS["message.delete"]);
 	router.register("message.update", OB11_ACTIONS["message.update"]);
 	router.register("interaction.respond", OB11_ACTIONS["interaction.respond"]);
+	router.register("member.list", OB11_ACTIONS["member.list"]);
 	return router;
 }

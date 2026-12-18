@@ -39,3 +39,4 @@ ctx.bot.onAction(async (action, extra) => {
 - [`message.delete`](message-delete.md): 撤回指定会话的一条消息
 - [`message.update`](message-update.md): 更新一条已发送消息的内容(可选实现)
 - [`interaction.respond`](interaction-respond.md): 对一次用户互动(按钮点击)进行ACK回应(可选实现)
+- [`member.list`](member-list.md): 获取指定会话的成员列表, 支持游标翻页(可选实现)

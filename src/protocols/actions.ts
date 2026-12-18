@@ -1,5 +1,6 @@
 import type { InteractionRespond, InteractionRespondResponse } from "./action/interaction-respond";
-import type { MessageDelete } from "./action/message-delete";
+import type { MemberList, MemberListResponse } from "./action/member-list";
+import type { MessageDelete, MessageDeleteResponse } from "./action/message-delete";
 import type { MessageSend, MessageSendResponse } from "./action/message-send";
 import type { MessageUpdate, MessageUpdateResponse } from "./action/message-update";
 import type { ActionErrorCode } from "./errors";
@@ -9,12 +10,14 @@ export type BotActions =
 	| MessageDelete
 	| MessageUpdate
 	| InteractionRespond
+	| MemberList
 
 export type ActionPayloads = {
 	"message.send": MessageSendResponse;
-	"message.delete": {};
+	"message.delete": MessageDeleteResponse;
 	"message.update": MessageUpdateResponse;
 	"interaction.respond": InteractionRespondResponse;
+	"member.list": MemberListResponse;
 };
 
 export interface ActionFailureResponse {

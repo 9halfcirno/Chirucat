@@ -1,11 +1,13 @@
 import type { AdapterContext } from "../../src/plugin/contexts/adapter-context";
 import type { ActionResponses, BotActions } from "../../src/protocols/actions";
+import type { Member } from "../../src/protocols/action/member-list";
 import type { ButtonRow } from "../../src/protocols/button";
 import type { ActionErrorCode } from "../../src/protocols/errors";
 import type { SessionType } from "../../src/entity/session";
 import type Logger from "../../src/utils/logger";
 import { FormData as UndiciFormData } from "undici";
 import { renderBlocks, type SendableBlock } from "./codec";
+import { ChannelCache } from "./cache";
 import { MEDIA_EXTENSIONS, MAX_MEDIA_DOWNLOAD_BYTES, PLATFORM } from "./constants";
 import type { DiscordRest } from "./rest";
 import { DiscordRestError } from "./rest";
@@ -63,6 +65,8 @@ export interface DiscordActionDeps {
 	ctx: AdapterContext;
 	rest: DiscordRest;
 	logger: Logger;
+	/** 频道/服务器信息缓存: guild 反查优先走缓存, 未命中再回源 REST */
+	cache: ChannelCache;
 	/** 读取发送动作的超时(ms); 每次发送时重新读取, 配置改动无需重载插件 */
 	getSendTimeout: () => number;
 	/** 互动ACK去重: 显式 respond 与兜底 ACK 的竞争收口 */
@@ -412,12 +416,136 @@ const handleInteractionRespond: DiscordActionHandler<"interaction.respond"> = as
 	}
 };
 
+/**
+ * 把已解析的频道级/服务器级会话 id 解析为 guild id
+ *
+ * 成员归属单位是服务器, 但调用方拿到的会话可能是成员通知那种 guild 级
+ * 会话(id 即 guild id), 也可能是频道级消息会话(id 为频道id)。缓存命中
+ * 直接用; 未命中(线程、登录后新建的频道)回源 GET /channels/{id} 反查。
+ *
+ * @returns guild id; 无法确定(DM频道/响应异常)时为 null
+ */
+async function resolveGuildId(deps: DiscordActionDeps, platformId: string): Promise<string | null> {
+	const cached = deps.cache.guildIdOf(platformId);
+	if (cached) return cached;
+
+	try {
+		const channel = await deps.rest.request<{ type?: number; guild_id?: string }>(
+			"GET",
+			`/channels/${platformId}`,
+			{ timeoutMs: deps.getSendTimeout() }
+		);
+		const guildId = typeof channel?.guild_id === "string" && channel.guild_id ? channel.guild_id : null;
+		if (guildId) deps.cache.rememberGuildId(guildId);
+		return guildId;
+	} catch (e) {
+		deps.logger.warn(`反查频道所属服务器失败: ${errorMessage(e)}`);
+		return null;
+	}
+}
+
+/**
+ * member.list
+ *
+ * REST `GET /guilds/{id}/members` 分页取成员: `limit` 钳制到平台单页上限
+ * 1000, `cursor` 映射为 `after` 参数(游标即上一页最后一名成员的平台id,
+ * 对调用方不透明)。剩余人数恰好整页时会多一次空页调用才终止, 无害。
+ *
+ * 该接口要求 GUILD_MEMBERS 特权 intent —— 与成员事件(member.add/remove)
+ * 同源: 门户没开时平台回 403, 映射为 PLATFORM_PERMISSION_DENIED。
+ * 私聊会话没有成员列表概念, 按"调用方类别错误"返回 PARAMS_INVALID。
+ */
+const handleMemberList: DiscordActionHandler<"member.list"> = async (action, _extra, deps) => {
+	const resolved = resolveTarget(deps.ctx, action.session);
+	if (!resolved.ok) {
+		deps.logger.error(`获取成员列表失败: ${resolved.error}`);
+		return { success: false, error: resolved.error, code: resolved.code };
+	}
+
+	if (resolved.target.type !== "channel") {
+		return {
+			success: false,
+			error: "私聊会话没有成员列表, 仅服务器会话支持 member.list",
+			code: "PARAMS_INVALID"
+		};
+	}
+
+	const guildId = await resolveGuildId(deps, resolved.target.id);
+	if (!guildId) {
+		return {
+			success: false,
+			code: "PLATFORM_RESPONSE_ERROR",
+			error: `无法确定会话所属服务器: ${resolved.target.id}`
+		};
+	}
+
+	// limit 是提示: 非法值回落默认, 合法值钳到平台单页上限
+	const MEMBER_PAGE_MAX = 1000;
+	const requested = Number(action.limit);
+	const limit = Number.isFinite(requested) && requested >= 1
+		? Math.min(Math.floor(requested), MEMBER_PAGE_MAX)
+		: MEMBER_PAGE_MAX;
+
+	const params = new URLSearchParams({ limit: String(limit) });
+	if (action.cursor) params.set("after", action.cursor);
+
+	try {
+		const list = await deps.rest.request<Array<{ user?: { id?: string; global_name?: string | null; username?: string }; nick?: string | null }>>(
+			"GET",
+			`/guilds/${guildId}/members?${params.toString()}`,
+			{ timeoutMs: deps.getSendTimeout() }
+		);
+
+		if (!Array.isArray(list)) {
+			const detail = JSON.stringify(list);
+			deps.logger.error(`成员列表响应不是数组: ${detail}`);
+			return {
+				success: false,
+				code: "PLATFORM_RESPONSE_ERROR",
+				error: `Discord API 响应不是成员数组: ${detail}`
+			};
+		}
+
+		const members: Member[] = [];
+		let lastId: string | null = null;
+
+		for (const raw of list) {
+			const user = raw?.user;
+			// 身份是成员条目的底线: 没有 user.id 的条目无法被框架定位, 丢弃
+			const platformId = typeof user?.id === "string" && user.id ? user.id : "";
+			if (!user || !platformId) continue;
+
+			// 展示名: 服务器昵称优先(与消息事件的展示约定一致), 其次全局显示名/用户名
+			const nick = typeof raw.nick === "string" ? raw.nick.trim() : "";
+			const globalName = typeof user.global_name === "string" ? user.global_name.trim() : "";
+			const username = typeof user.username === "string" ? user.username.trim() : "";
+			const name = nick || globalName || username;
+
+			const member: Member = { id: deps.ctx.user.get(PLATFORM, platformId) };
+			if (name) member.name = name;
+			members.push(member);
+			lastId = platformId;
+		}
+
+		const result: { success: true; members: Member[]; nextCursor?: string } = { success: true, members };
+		// 返回满页视为可能还有更多; 游标取最后一名成员的平台id(Discord按id序返回)
+		if (list.length >= limit && lastId) result.nextCursor = lastId;
+		return result;
+	} catch (e) {
+		const msg = errorMessage(e);
+		const code: ActionErrorCode = e instanceof DiscordRestError ? e.code : "PLATFORM_ERROR";
+		deps.logger.error(`获取成员列表失败: ${msg}`);
+		return { success: false, code, error: msg };
+	}
+};
+
 /** 全部动作实现 */
 export const DISCORD_ACTIONS: DiscordActionHandlers = {
 	"message.send": handleMessageSend,
 	"message.delete": handleMessageDelete,
 	"message.update": handleMessageUpdate,
-	"interaction.respond": handleInteractionRespond
+	"interaction.respond": handleInteractionRespond,
+	"member.list": handleMemberList
 };
 
 /**
@@ -481,5 +609,6 @@ export function registerDiscordActions(router: ActionRouter): ActionRouter {
 	router.register("message.delete", DISCORD_ACTIONS["message.delete"]);
 	router.register("message.update", DISCORD_ACTIONS["message.update"]);
 	router.register("interaction.respond", DISCORD_ACTIONS["interaction.respond"]);
+	router.register("member.list", DISCORD_ACTIONS["member.list"]);
 	return router;
 }

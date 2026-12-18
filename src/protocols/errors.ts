@@ -19,7 +19,7 @@ const ActionErrorCodes = {
 	PARAMS_UNSUPPORTED: "PARAMS_UNSUPPORTED",      // 平台不接受参数
 	REQUEST_ERROR: "REQUEST_ERROR",                // 请求错误, 通常是网络波动导致
 	REQUEST_TIMEOUT: "REQUEST_TIMEOUT",            // 请求超时
-	SESSION_EXPIRED: "SESSION_EXPIRED",            // 会话过期, 通常为适配器未刷新密钥或平台侧密钥失效
+	SESSION_EXPIRED: "SESSION_EXPIRED",        // 交互凭证过期, 指操作层面的时效凭证失效(如被动回复凭证过期, 操作超出时间窗); 账号鉴权失效用 PLATFORM_UNAUTHENTICATED
 
 	// 调用方
 	PARAMS_INVALID: "PARAMS_INVALID",          // 调用方参数有误

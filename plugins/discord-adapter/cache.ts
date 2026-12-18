@@ -59,6 +59,29 @@ export class ChannelCache {
 		return this.guilds.get(guildId) ?? "";
 	}
 
+	/**
+	 * 只登记一个服务器 id(不带名字/频道)
+	 *
+	 * 供 REST 回源补查后缓存(guild 反查的 fallback 结果), 让同一个
+	 * 未缓存 id 只回源一次; 名字仍以 GUILD_CREATE 载荷为准。
+	 */
+	rememberGuildId(guildId: string): void {
+		if (guildId) this.guilds.set(guildId, this.guilds.get(guildId) ?? "");
+	}
+
+	/**
+	 * 把一个平台 id 解析为所属服务器 id
+	 *
+	 * 调用方传入的 id 可能是 guild 本身(成员/会话通知的会话定位到 guild),
+	 * 也可能是频道 id(消息会话), 两种都在缓存覆盖范围内; 都未命中时返回
+	 * null, 由调用方决定是否回源(REST)补查 —— 线程、登录后新建的频道等
+	 * 不在 GUILD_CREATE 载荷里的 id 会走到这条路。
+	 */
+	guildIdOf(id: string): string | null {
+		if (this.guilds.has(id)) return id;
+		return this.channelGuilds.get(id) ?? null;
+	}
+
 	clear(): void {
 		this.channels.clear();
 		this.channelGuilds.clear();

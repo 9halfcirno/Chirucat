@@ -10,3 +10,5 @@ export interface MessageDelete {
 	/** 目标消息id */
 	id: string;
 }
+
+export type MessageDeleteResponse = {};

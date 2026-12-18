@@ -95,6 +95,7 @@ class DiscordAdapter {
 			ctx,
 			rest: this.rest,
 			logger,
+			cache: this.cache,
 			// 每次发送时重新读取, 配置变更无需重载插件
 			getSendTimeout: () => readSendTimeout(ctx),
 			ack: this.ackManager
