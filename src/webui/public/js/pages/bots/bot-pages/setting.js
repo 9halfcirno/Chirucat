@@ -44,7 +44,7 @@ export default {
 		// 删除bot相关
 		const delDes = document.createElement("div")
 		delDes.textContent = "删除Bot"
-		delDes.style.color = "darkred"
+		delDes.style.color = "var(--danger)"
 
 		const delBtn = createIconButton("/img/icons/delete.svg", () => {
 			handleDeleteClick(bot, div, delBtn)

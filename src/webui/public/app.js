@@ -32,6 +32,7 @@ import toast from "./js/spa/toast.js";
 import { initTheme, syncUIStyleFromServer } from "./js/spa/theme.js";
 
 const app = createApp({
+	name: "Chirucat WebUI",
 	main: document.getElementById("main"),
 	root: document.getElementById("page-view"),
 	nav: document.getElementById("activity-bar"),

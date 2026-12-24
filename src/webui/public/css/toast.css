@@ -1,8 +1,5 @@
 /* ---- Toast 轻提示: 右下角堆叠 ---- */
 
-/* 全局容器: 固定在视口右下角, 从下往上排列;
-   移除任意一条后, 其余 toast 在 flex 布局下自动向下补位。
-   避开右上角 —— 那里正好是弹窗的关闭/最大化按钮, toast 会挡住它们 */
 #toast-container {
 	position: fixed;
 	bottom: var(--sp-3);
@@ -11,34 +8,31 @@
 
 	display: flex;
 	flex-direction: column;
-	align-items: stretch;
+	align-items: end;
 	gap: var(--sp-2);
 
-	/* 宽度自适应内容, 但不超过视口宽度减边距 */
 	max-width: min(360px, calc(100vw - var(--sp-6)));
 
-	/* 容器不拦截鼠标, 只有 toast 本身可交互 */
 	pointer-events: none;
 }
 
-/* 单条 toast: 毛玻璃卡片 (令牌见 themes/default.css 的 --glass-*) */
 .toast {
-	position: relative; /* 关闭按钮的定位基准 */
+	position: relative;
 	box-sizing: border-box;
 	pointer-events: auto;
 
 	display: flex;
-	align-items: stretch;
+	align-items: center;
+	/* 图标与文字垂直居中; 多行时也在中间 */
 	gap: var(--sp-2);
-	padding: var(--sp-2) 32px var(--sp-2) var(--sp-3);
+	padding: var(--sp-2) 32px var(--sp-2) var(--sp-2);
 
 	background: var(--glass-bg);
-	backdrop-filter: blur(var(--glass-blur));
+
 	border: 1px solid var(--glass-border);
 	border-radius: var(--r-md);
 	box-shadow: var(--shadow-2);
 
-	/* 进入/退出动画: 默认在右侧视口外, show 滑入, hiding 滑出 */
 	transform: translateX(calc(100% + var(--sp-4)));
 	opacity: 0;
 	transition: transform var(--dur-slow) var(--ease),
@@ -55,31 +49,63 @@
 	opacity: 0;
 }
 
-/* 左侧类型色条 */
 .toast::before {
 	content: "";
 	flex-shrink: 0;
-	align-self: stretch;
-	width: 3px;
-	border-radius: 999px;
-	background: var(--fg-subtle);
+	width: 16px;
+	height: 16px;
+	background-color: var(--fg-subtle);
+	-webkit-mask: var(--toast-icon) center / contain no-repeat;
+	mask: var(--toast-icon) center / contain no-repeat;
 }
 
-/* 四种类型 */
+.toast-info {
+	border-color: color-mix(in srgb, var(--accent) 30%, var(--glass-border)) !important;
+}
+
+.toast-warn {
+	border-color: color-mix(in srgb, var(--warn) 30%, var(--glass-border)) !important;
+}
+
+.toast-error {
+	border-color: color-mix(in srgb, var(--danger) 30%, var(--glass-border)) !important;
+}
+
+/* debug 保持中性, 不动 */
+
+.toast-info {
+	--toast-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 1a7 7 0 100 14A7 7 0 008 1zm0 3a1 1 0 110 2 1 1 0 010-2zm1 8H7V7h2v5z'/></svg>");
+	/* background-image: linear-gradient(var(--accent-soft), var(--accent-soft)); */
+}
+
 .toast-info::before {
-	background: var(--accent);
+	background-color: var(--accent);
+}
+
+.toast-debug {
+	--toast-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='2.5'/></svg>");
 }
 
 .toast-debug::before {
-	background: var(--fg-subtle);
+	background-color: var(--fg-subtle);
+}
+
+.toast-warn {
+	--toast-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 1.5l6.5 12.5H1.5L8 1.5zm0 4a.9.9 0 00-.9.9v3.2a.9.9 0 001.8 0V6.4a.9.9 0 00-.9-.9zm0 6.6a1 1 0 100 2 1 1 0 000-2z'/></svg>");
+	/* background-image: linear-gradient(var(--warn-soft), var(--warn-soft)); */
 }
 
 .toast-warn::before {
-	background: var(--warn);
+	background-color: var(--warn);
+}
+
+.toast-error {
+	--toast-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 1a7 7 0 100 14A7 7 0 008 1zm3.5 9.1l-1.4 1.4L8 9.4l-2.1 2.1-1.4-1.4L6.6 8 4.5 5.9l1.4-1.4L8 6.6l2.1-2.1 1.4 1.4L9.4 8l2.1 2.1z'/></svg>");
+	/* background-image: linear-gradient(var(--danger-soft), var(--danger-soft)); */
 }
 
 .toast-error::before {
-	background: var(--danger);
+	background-color: var(--danger);
 }
 
 .toast-msg {
@@ -88,7 +114,7 @@
 	line-height: 1.5;
 	color: var(--fg);
 	word-break: break-word;
-	align-self: center;
+	/* align-self: center 不再需要, 父级 align-items: center 已覆盖 */
 }
 
 /* 右上角小关闭按钮 */

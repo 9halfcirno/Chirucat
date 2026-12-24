@@ -282,16 +282,6 @@ body.nav-collapsed #side-bar {
 	min-width: 0;
 }
 
-/* 首尾留白落在子元素 margin 上: 窄屏收起态 (height:0 + overflow:hidden)
-   不会像容器 padding 那样撑出 padding box 露出内容碎片 */
-.spa-sidebar > :first-child {
-	margin-top: var(--nav-edge);
-}
-
-.spa-sidebar > :last-child {
-	margin-bottom: var(--nav-edge);
-}
-
 /* 二级菜单项: 纯文字 (无背景无边框), 左对齐, 撑满侧栏宽度。
    选中态沿用活动栏的做法 (左侧 2px 强调竖条 + 底色), 两处导航观感一致。 */
 .spa-sidebar-item {

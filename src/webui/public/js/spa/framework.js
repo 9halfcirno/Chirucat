@@ -131,6 +131,7 @@ export function getApp() {
  * 创建 SPA 应用
  *
  * @param {object} [options]
+ * @param {string} [options.name] App名称，会自动设置标签页Title和SPA Title
  * @param {HTMLElement} [options.main] 内容区 #main, 也是遮罩的宿主
  * @param {HTMLElement} [options.root] 页面内容容器, 默认 #page-view
  * @param {HTMLElement} [options.nav] 活动栏 (一级导航), 默认 #activity-bar
@@ -394,9 +395,10 @@ export function createApp(options = {}) {
 		}
 	}
 
-	/** 顶栏显示的当前页面名 (页面没有顶栏标题元素时静默跳过) */
+	/** 顶栏显示的当前页面名与标签页标题 (页面没有顶栏标题元素时静默跳过) */
 	function setPageTitle(text) {
 		if (titleEl) titleEl.textContent = text ?? "";
+		document.title = `${options.name || "WebUI"} - ${text}`;
 	}
 
 	/**

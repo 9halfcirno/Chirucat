@@ -46,7 +46,7 @@
 	gap: var(--sp-3);
 	grid-template-columns: 1fr;
 }
-
+/* 这块就不auto-fit了，我发现没法直接套plugin-grid的做法 */
 @media (min-width: 600px) {
 	.bot-list {
 		grid-template-columns: repeat(2, 1fr);
@@ -59,13 +59,18 @@
 	}
 }
 
-/* 整张卡片可点 (bots.js 绑了 click 打开详情弹窗) */
+/* 整张卡片可点 (bots.js 绑了 click 与 Enter/Space 打开详情弹窗) */
 .bot-card {
 	box-sizing: border-box;
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
 	cursor: pointer;
+}
+
+.bot-card:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
 }
 
 .bot-card-head {

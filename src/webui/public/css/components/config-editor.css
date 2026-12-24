@@ -6,9 +6,6 @@
  * 说明: 文字类输入 (config-input / config-textarea / config-select) 的视觉
  * 与 base.css 的 .input 完全一致 —— 这正是"输入框只应有一套样式"的落点。
  * 下一步让 config-editor.js 直接给这些控件加 .input 类, 即可删掉本节重复规则。
- *
- * 旧样式分散在两处: 结构在 layout-dec.css, 颜色在 defaulta-dec.css,
- * 现已合并到这里并全部改用设计令牌。
  */
 
 /* ==================== 列表与分组 ==================== */
@@ -682,3 +679,8 @@ input.config-slider:focus-visible,
 .config-placeholder {
 	color: var(--danger);
 }
+
+/* 追加: 避免被压成一坨 */
+.config-table .config-input       { min-width: 160px; } 
+.config-table .config-select-wrap { min-width: 120px; }
+.config-table .config-slider      { min-width: 120px; }

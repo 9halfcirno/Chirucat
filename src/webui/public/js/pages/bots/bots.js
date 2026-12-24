@@ -134,6 +134,8 @@ export default {
 function createBotCard(bot) {
 	const card = document.createElement("div");
 	card.className = "card bot-card";
+	card.setAttribute("role", "button");
+	card.tabIndex = 0;
 
 	// 标题行: 名字 + 状态徽章
 	const head = document.createElement("div");
@@ -183,11 +185,10 @@ function createBotCard(bot) {
 	id.className = "bot-card-id";
 	id.textContent = bot.id;
 
-	card.onclick = (e) => {
-		if (e.target === dotSwh) return;
+	const openBotDialog = () => {
 		const content = createBotContent(bot);
-		let dialog = createDialogWindow(
-			"Bot信息", 
+		const dialog = createDialogWindow(
+			"Bot信息",
 			content,
 			[],
 			{
@@ -197,7 +198,19 @@ function createBotCard(bot) {
 				onClose: () => content.disposeBotContent?.(),
 			});
 		document.body.append(dialog);
-	}
+	};
+
+	card.onclick = (e) => {
+		if (dotSwh.contains(e.target)) return;
+		openBotDialog();
+	};
+
+	card.addEventListener("keydown", (e) => {
+		if (e.target !== card) return;
+		if (e.key !== "Enter" && e.key !== " ") return;
+		e.preventDefault();
+		openBotDialog();
+	});
 
 	card.append(head, id);
 	return card;

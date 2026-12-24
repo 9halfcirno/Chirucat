@@ -1,0 +1,325 @@
+/* ---- 插件分组: 标题行本身即折叠开关 ---- */
+
+/* 分组是 .plugin-page-body (flex column) 的子项。flex 子项默认 min-width: auto,
+   会被内容的最小宽度撑大 —— 必须显式归零, 否则长描述会把整列撑破。 */
+.plugin-group {
+	min-width: 0;
+}
+
+.plugin-group-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+
+	width: 100%;
+	margin-bottom: var(--sp-2);
+	padding: var(--sp-1) 0;
+
+	border: 0;
+	background: transparent;
+	color: var(--fg-muted);
+	font-family: inherit;
+	text-align: left;
+	cursor: pointer;
+
+	transition: color var(--dur-fast) var(--ease);
+}
+
+.plugin-group-head:hover {
+	color: var(--fg);
+}
+
+.plugin-group-head:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.plugin-group-title {
+	margin: 0;
+	font-size: var(--fs-sm);
+	font-weight: 600;
+}
+
+/* 折叠三角: 展开朝下, 折叠朝右 (与配置表格的折叠按钮同款) */
+.plugin-group-caret {
+	flex-shrink: 0;
+	width: 0;
+	height: 0;
+	border-left: 4px solid transparent;
+	border-right: 4px solid transparent;
+	border-top: 5px solid currentColor;
+	transition: transform var(--dur-slow) var(--ease);
+}
+
+.plugin-group.collapsed .plugin-group-caret {
+	transform: rotate(-90deg);
+}
+
+/* 折叠时整块内容让位 */
+.plugin-group.collapsed .plugin-group-body {
+	display: none;
+}
+
+.plugin-grid {
+	display: grid;
+	gap: var(--sp-2);
+	/* grid-template-columns: 1fr; */
+	grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+}
+
+/* ---- 插件卡片 ----
+   结构: 左侧主区 (头部[名称·状态] / 第一行[id·作者·版本] / 第二行[类型] / 描述)
+         右侧操作条 (开关 / 配置 / 说明) */
+
+.plugin-card {
+	box-sizing: border-box;
+
+	/* 作为 grid item, 默认 min-width: auto 会让最小宽度取内容宽度,
+	   从而把 1fr 列顶宽 —— 归零后列宽才完全由容器决定。 */
+	min-width: 0;
+
+	display: flex;
+	flex-direction: row;
+	align-items: stretch;
+	gap: var(--sp-2);
+	padding: var(--sp-3);
+}
+
+/* 左侧主内容区 */
+.plugin-card-main {
+	flex: 1;
+	min-width: 0;
+
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.plugin-card-head {
+	display: flex;
+	align-items: center;
+	gap: var(--sp-3);
+}
+
+.plugin-card-icon {
+	flex-shrink: 0;
+	width: 36px;
+	height: 36px;
+	border-radius: 50%;
+	/* 内环直接用 border */
+	border: 3px solid currentColor;
+	/* 外环用 spread-radius 模拟：4px 透明间隙 + 2px 边框 */
+	box-shadow:
+		0 0 0 3px var(--bg-panel),
+		/* 间隙背景色 */
+		0 0 0 4px currentColor;
+}
+
+/* 类型着色: 适配器 / 服务插件 / 普通插件各用一套色系, 便于一眼区分 */
+.plugin-card-icon[data-type="adapter"] {
+	color: var(--type-adapter);
+	background: var(--type-adapter-soft);
+}
+
+.plugin-card-icon[data-type="service"] {
+	color: var(--type-service);
+	background: var(--type-service-soft);
+}
+
+.plugin-card-icon[data-type="normal"] {
+	color: var(--type-normal);
+	background: var(--type-normal-soft);
+}
+
+.plugin-card-name {
+	flex: 1;
+	font-weight: 600;
+	font-size: var(--fs-lg);
+	color: var(--fg);
+
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* 右侧窄操作条 */
+.plugin-card-actions {
+	flex-shrink: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	/* gap: 6px; */
+
+	padding-left: var(--sp-1);
+	border-left: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+}
+
+.plugin-card-actions .dot-switch {
+	margin-bottom: var(--sp-2);
+}
+
+.plugin-card-actions .icon-btn {
+	width: var(--ctl-h);
+	height: var(--ctl-h);
+}
+
+/* 第一行: id + 作者 + 版本 */
+.plugin-card-meta {
+	display: flex;
+	align-items: baseline;
+	gap: var(--sp-2);
+
+	font-size: var(--fs-xs);
+	color: var(--fg-muted);
+}
+
+/* id 与作者都可收缩截断, 版本固定 */
+.plugin-card-id {
+	min-width: 0;
+	font-family: var(--font-mono);
+	color: var(--fg-subtle);
+
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.plugin-card-author {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.plugin-card-version {
+	flex-shrink: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+/* 第二行: 类型 (图标 + 文案) */
+.plugin-card-kind {
+	display: flex;
+	align-items: center;
+	gap: var(--sp-2);
+
+	font-size: var(--fs-xs);
+	color: var(--fg-muted);
+}
+
+.plugin-card-type {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+
+	padding: 1px var(--sp-2);
+	border-radius: 999px;
+
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.plugin-card-type .icon {
+	width: 1em;
+	height: 1em;
+}
+
+/* 类型着色: 适配器 / 服务插件 / 普通插件各用一套色系, 便于一眼区分 */
+.plugin-card-type[data-type="adapter"] {
+	color: var(--type-adapter);
+	background: var(--type-adapter-soft);
+}
+
+.plugin-card-type[data-type="service"] {
+	color: var(--type-service);
+	background: var(--type-service-soft);
+}
+
+.plugin-card-type[data-type="normal"] {
+	color: var(--type-normal);
+	background: var(--type-normal-soft);
+}
+
+/* 运行状态: 纯文本 + 语义色, 位于左侧头部右侧 */
+.plugin-card-status {
+	flex-shrink: 0;
+	font-size: var(--fs-xs);
+	color: var(--fg-subtle);
+}
+
+.plugin-card-status[data-status="enabled"] {
+	color: var(--ok);
+}
+
+.plugin-card-status[data-status="loading"],
+.plugin-card-status[data-status="unloading"] {
+	color: var(--accent);
+}
+
+.plugin-card-desc {
+	--desc-lh: 1.45;
+	--desc-lines: 4;
+
+	margin: 0;
+	font-size: var(--fs-sm);
+	line-height: var(--desc-lh);
+
+	/* 固定 4 行高度：不足 4 行也保留 4 行空间，超出 4 行裁剪 */
+	height: calc(var(--desc-lines) * 1em * var(--desc-lh));
+	min-height: calc(var(--desc-lines) * 1em * var(--desc-lh));
+
+	color: var(--fg-subtle);
+	min-width: 0;
+
+	/* 最多显示 5 行并显示省略号 */
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: var(--desc-lines);
+	line-clamp: var(--desc-lines);
+	overflow: hidden;
+
+	/* 防止超长无空格单词/URL/符号撑破行宽 */
+	overflow-wrap: anywhere;
+}
+
+/* ==================== 插件配置弹窗 ==================== */
+
+.plugin-config {
+	box-sizing: border-box;
+	min-width: min(420px, 70vw);
+}
+
+.plugin-config-sub {
+	margin: 0 0 var(--sp-3);
+	font-size: var(--fs-sm);
+	color: var(--fg-muted);
+}
+
+/* ==================== 插件README弹窗 ==================== */
+
+/* 类名由 plugin-card.js 挂在 spa/components/markdown.js 创建的
+ * .markdown-body 容器上。 */
+.plugin-readme {
+	box-sizing: border-box;
+	min-width: min(420px, 70vw);
+	padding: 6px 8px;
+}
+
+/* 宽屏限行宽。
+ * .dialog-window 是 width: fit-content，README 一长就会撑到接近整屏，
+ * 一行上百个汉字，读长段落时眼球要来回扫。52em 跟着 --fs 走（当前 13px
+ * 下约合 676px = 52 个汉字 / 104 个半角字符），是中文正文比较舒服的行宽，
+ * 两侧留白并居中。
+ * 窄屏不设上限: 可用宽度本来就小于这个值，直接占满即可，不需要分档处理 ——
+ * 640px 断点只是让这条规则在真正「读得宽」的屏幕上才生效。 */
+@media (min-width: 640px) {
+	.plugin-config {
+		max-width: 80vw;
+		margin-inline: auto;
+	}
+
+	.plugin-readme {
+		max-width: 52em;
+		margin-inline: auto;
+	}
+}
