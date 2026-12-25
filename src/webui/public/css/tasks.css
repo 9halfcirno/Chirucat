@@ -1,0 +1,160 @@
+/* ---- 长任务指示器: 右下角最底部一排小圆环, 悬停展开任务名与状态 ----
+ *
+ * 独立于 toast 容器: 自己 fixed 在右下角最底部, 横向排成一排;
+ * 有一排圆环时 toast (见 toast.css) 会整体抬到它们上方。 */
+
+:root {
+	--task-ring-size: 32px;
+}
+
+#task-dock {
+	position: fixed;
+	bottom: var(--sp-3);
+	right: var(--sp-3);
+	z-index: var(--z-toast);
+
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: end;
+	gap: var(--sp-2);
+
+	pointer-events: none;
+}
+
+.task {
+	position: relative;
+	pointer-events: auto;
+
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: var(--task-ring-size);
+	height: var(--task-ring-size);
+	border-radius: 50%;
+
+	background: var(--glass-bg);
+	border: 1px solid var(--glass-border);
+	box-shadow: var(--shadow-2);
+
+	cursor: default;
+	outline: none;
+
+	transition: opacity var(--dur) var(--ease),
+		transform var(--dur) var(--ease);
+}
+
+.task:focus-visible {
+	border-color: var(--accent);
+}
+
+.task-leave {
+	opacity: 0;
+	transform: translateX(calc(100% + var(--sp-4)));
+}
+
+/* 状态图标: 进行中转圈, 成功打勾, 失败打叉 */
+.task-ring {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+
+	border: 2px solid var(--border-strong);
+	border-top-color: var(--accent);
+
+	font-size: 12px;
+	font-weight: 700;
+	line-height: 1;
+	color: var(--accent);
+
+	animation: task-spin 0.8s linear infinite;
+}
+
+@keyframes task-spin {
+	to { transform: rotate(360deg); }
+}
+
+.task-ok .task-ring {
+	border-color: var(--ok);
+	color: var(--ok);
+	font-size: 13px;
+	animation: none;
+}
+
+.task-ok .task-ring::after {
+	content: "\2713"; /* ✓ */
+}
+
+.task-fail .task-ring {
+	border-color: var(--danger);
+	color: var(--danger);
+	font-size: 12px;
+	animation: none;
+}
+
+.task-fail .task-ring::after {
+	content: "\2715"; /* ✕ */
+}
+
+/* 悬停/聚焦时展开的任务面板: 贴在圆环左侧 */
+.task-pop {
+	position: absolute;
+	right: calc(100% + var(--sp-2));
+	top: 50%;
+	transform: translateY(-50%) translateX(4px);
+
+	min-width: max-content;
+	max-width: 260px;
+	padding: var(--sp-2) var(--sp-3);
+
+	background: var(--bg-elevated);
+	border: 1px solid var(--border);
+	border-radius: var(--r-md);
+	box-shadow: var(--shadow-2);
+
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	transition: opacity var(--dur-fast) var(--ease),
+		transform var(--dur-fast) var(--ease),
+		visibility var(--dur-fast);
+}
+
+.task-peek .task-pop {
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto; /* 展开后指针可移到面板上, 仍在 .task 内, 不会触发 mouseleave */
+	transform: translateY(-50%) translateX(0);
+}
+
+.task-title {
+	margin: 0;
+	font-size: var(--fs-sm);
+	line-height: 1.4;
+	color: var(--fg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.task-state {
+	margin: 2px 0 0;
+	font-size: var(--fs-xs);
+	line-height: 1.4;
+	color: var(--fg-muted);
+}
+
+.task-ok .task-state {
+	color: var(--ok);
+}
+
+.task-fail .task-state {
+	color: var(--danger);
+	white-space: normal;
+	word-break: break-word;
+}

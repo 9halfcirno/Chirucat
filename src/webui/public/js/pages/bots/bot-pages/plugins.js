@@ -15,6 +15,7 @@
  * 顶部给出提示, 且所有开关置为 disabled。
  */
 import { createError, createSpinner, openConfigDialog, openReadmeDialog, paintPluginGroups, postJSON } from "../../../spa/components/plugin-card.js"
+import { callAPI } from "../../../spa/api.js"
 import { createIconButton } from "../../../spa/components/icon-button.js"
 import toast from "../../../spa/toast.js"
 
@@ -110,10 +111,14 @@ export default {
 		async function togglePlugin(item, target) {
 			let data
 			try {
-				data = await postJSON("/api/bot/plugin/state/update", {
+				// 加载/卸载可能要编译或联网, 交给 longTask 在右下角挂一个可观测的指示器
+				data = await callAPI("bot/plugin/state/update", {
 					bot: bot.id,
 					plugin: item.id,
 					state: target,
+				}, "POST", {
+					key: `bot:${bot.id}:plugin:${item.id}`,
+					title: `${target ? "正在加载" : "正在卸载"} ${item.name || item.id}`,
 				})
 			} catch (e) {
 				// 连带加载/卸载可能已经跑了一半: 用只读列表(不扫描目录)把界面拉回现实,

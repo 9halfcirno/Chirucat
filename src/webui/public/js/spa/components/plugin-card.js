@@ -303,10 +303,6 @@ export function createPluginCard(item, opts) {
 	return card
 }
 
-function getPluginIconUrl(bot, plugin) {
-	return `/api/bot/plugin/icon?bot=${encodeURIComponent(bot)}&plugin=${encodeURIComponent(plugin)}`
-}
-
 /**
  * 插件配置弹窗: 先读定义与当前值, 再用 config-editor 渲染
  *

@@ -213,7 +213,10 @@ export default {
 			toggleBtn.disabled = true
 
 			try {
-				const res = await callAPI("bot/state/update", { bot: bot.id, state: target })
+				const res = await callAPI("bot/state/update", { bot: bot.id, state: target }, "POST", {
+					key: `bot:${bot.id}:state`,
+					title: `${target ? "正在启动" : "正在停止"} ${name.textContent}`,
+				})
 				const actual = res?.state === true
 				toast(`${name.textContent} ${actual ? "已启动" : "已停止"}`)
 				await load(true)

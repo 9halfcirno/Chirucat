@@ -7,6 +7,7 @@
  */
 import toast from "../../spa/toast.js";
 import { apiFetch } from "../../spa/auth.js";
+import { callAPI } from "../../spa/api.js";
 import { createDialogWindow } from "../../spa/components/dialog-window.js";
 import { createIconButton } from "../../spa/components/icon-button.js";
 import { createDotSwitch } from "../../spa/components/dot-switch.js";
@@ -150,13 +151,10 @@ function createBotCard(bot) {
 	let enabled = Boolean(bot.state?.enable);
 	const dotSwh = createDotSwitch(async (_, state) => {
 		try {
-			const res = await apiFetch("/api/bot/state/update", {
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-				},
-				body: JSON.stringify({ bot: bot.id, state }),
-			}).then((r) => r.json());
+			const res = await callAPI("bot/state/update", { bot: bot.id, state }, "POST", {
+				key: `bot:${bot.id}:state`,
+				title: `${state ? "正在启动" : "正在停止"} ${bot.name ?? bot.id}`,
+			});
 
 			if (res.success) {
 				const label = res.state ? "点击停用" : "点击启用";

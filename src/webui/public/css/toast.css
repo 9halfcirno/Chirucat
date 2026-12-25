@@ -14,6 +14,12 @@
 	max-width: min(360px, calc(100vw - var(--sp-6)));
 
 	pointer-events: none;
+	transition: bottom var(--dur) var(--ease);
+}
+
+/* 右下角有一排任务圆环 (tasks.css 的 #task-dock) 时, 整体抬到圆环一排上方 */
+body:has(#task-dock .task) #toast-container {
+	bottom: calc(var(--sp-3) + var(--task-ring-size, 32px) + var(--sp-2));
 }
 
 .toast {

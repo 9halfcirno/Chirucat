@@ -17,7 +17,7 @@ const FOCUSABLE_SELECTOR = [
 ].join(",");
 
 /** 允许在弹窗打开期间继续持有焦点的外部浮层 (自绘下拉面板 / Toast) */
-const ALLOWED_OUTSIDE_SELECTOR = ".config-select-panel, #toast-container";
+const ALLOWED_OUTSIDE_SELECTOR = ".config-select-panel, #toast-container, #task-dock";
 
 /** 全局打开弹窗栈: 仅栈顶弹窗接管 Tab 焦点陷阱、focusin 拉回与 Esc 关闭 */
 const dialogStack = [];

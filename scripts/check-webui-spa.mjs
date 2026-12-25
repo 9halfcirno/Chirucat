@@ -1438,6 +1438,139 @@ await settle();
 eq(pageBone(), "将失败-骨架", "失败后还能重新打开原页面");
 eq(menuTitles(), ["旧菜单"], "二级菜单随页面重新挂上");
 
+section("长任务指示器 (callAPI 的 longTask 选项)");
+
+const { callAPI } = await import("../src/webui/public/js/spa/api.js");
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** 造一个可手动 settlement 的 fetch 响应 */
+function deferred() {
+	let resolve, reject;
+	const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+	return {
+		promise,
+		ok: (data = {}) => resolve({ ok: true, status: 200, json: async () => data }),
+		http: (status, data = {}) => resolve({ ok: status >= 200 && status < 300, status, json: async () => data }),
+		fail: (err) => reject(err),
+	};
+}
+
+/** 桩里没有 #id 选择器, 从 body 递归找出任务圆圈容器 */
+function cornerDock() {
+	const walk = (node) => {
+		if (node.id === "task-dock") return node;
+		for (const child of node.children) {
+			const found = walk(child);
+			if (found) return found;
+		}
+		return null;
+	};
+	return walk(documentStub.body);
+}
+
+/** 取角落容器里当前的圆环指示器 (只看还挂着的) */
+function taskEls() {
+	return cornerDock()?.querySelectorAll(".task") ?? [];
+}
+
+/** 把某个 fetch 桩固定到下一次调用上 */
+function stubFetchOnce(d) {
+	let seen = 0;
+	globalThis.fetch = async () => {
+		seen++;
+		return d.promise;
+	};
+	return () => seen;
+}
+
+{
+	// 1) 成功路径: 请求发出后立即有进行中的圆环, 完成后变打勾并保留片刻
+	const d = deferred();
+	stubFetchOnce(d);
+	const p = callAPI("bot/state/update", { bot: "bot-a", state: true }, "POST", {
+		key: "bot:bot-a:state",
+		title: "正在启动 机器人A",
+		dwell: 60,
+	});
+	await settle(2);
+
+	const el = taskEls().find((t) => t.getAttribute("aria-label")?.includes("正在启动 机器人A"));
+	ok(!!el, "longTask 请求发出后右下角出现指示器");
+	ok(el.classList.contains("task-pending"), "进行中先给 pending 态");
+	ok(String(el.textContent).includes("进行中"), "面板文案写明进行中");
+	d.ok({ success: true });
+	await p;
+	ok(el.classList.contains("task-ok"), "请求成功后变为成功态");
+	ok(String(el.textContent).includes("已完成"), "面板文案写明已完成");
+
+	// 悬停暂停倒计时: 停留超过 dwell 仍不消失
+	el.fire("mouseenter");
+	await wait(140);
+	ok(taskEls().includes(el), "指针悬停时倒计时暂停, 指示器不消失");
+	ok(el.classList.contains("task-peek"), "悬停时展开面板");
+	// 移开后按 dwell 重新计时, 再滑出移除 (slid + EXIT_MS)
+	el.fire("mouseleave");
+	await wait(60 + 200 + 60);
+	ok(!taskEls().includes(el), "移开后重新计时并滑出移除");
+}
+
+{
+	// 2) 失败路径: 面板写明错误原因
+	const d = deferred();
+	stubFetchOnce(d);
+	const p = callAPI("bot/state/update", {}, "POST", {
+		key: "bot:bot-a:state",
+		title: "正在停止 机器人A",
+		dwell: 40,
+	});
+	await settle(2);
+	const el = taskEls().find((t) => t.getAttribute("aria-label")?.includes("正在停止 机器人A"));
+	ok(!!el, "同 key 的新任务复用同一条指示器位置");
+	d.http(500, { err: "配置锁住" }); // 业务错误走 !res.ok 分支
+	let threw = false;
+	try { await p; } catch { threw = true; }
+	ok(threw, "接口报错仍向上抛给调用方");
+	ok(el.classList.contains("task-fail"), "业务失败变为失败态");
+	ok(String(el.textContent).includes("配置锁住"), "面板带出失败原因");
+	await wait(40 + 200 + 60);
+	ok(!taskEls().includes(el), "失败后停留结束同样移除");
+}
+
+{
+	// 3) 同 key 并发: 只保留一条圆环, 全部结束才结算
+	const first = deferred();
+	const second = deferred();
+	let n = 0;
+	globalThis.fetch = async () => (n++ === 0 ? first.promise : second.promise);
+	const p1 = callAPI("bot/state/update", {}, "POST", { key: "bot:dup:state", title: "正在启动 重复", dwell: 40 });
+	const p2 = callAPI("bot/state/update", {}, "POST", { key: "bot:dup:state", title: "正在启动 重复", dwell: 40 });
+	await settle(2);
+	eq(taskEls().filter((t) => t.classList.contains("task-pending")).length, 1, "同 key 并发请求只留一条圆环");
+	first.ok({});
+	await p1;
+	await settle(2);
+	const el = taskEls().find((t) => t.classList.contains("task-pending"));
+	ok(!!el, "同 key 还有一个请求未结束: 维持进行中");
+	second.ok({});
+	await p2;
+	ok(el.classList.contains("task-ok"), "两个请求都结束才结算为成功");
+	await wait(40 + 200 + 60);
+}
+
+{
+	// 4) 未传 longTask 时不产生任何指示器
+	const d = deferred();
+	stubFetchOnce(d);
+	const before = taskEls().length;
+	const p = callAPI("bots/scan", {});
+	await settle(2);
+	eq(taskEls().length, before, "没传 longTask 的普通请求不出现指示器");
+	d.ok({});
+	await p;
+}
+
+globalThis.fetch = realFetch;
+
 // ==================== 汇总 ====================
 
 console.log(`\n${failures === 0 ? "全部通过" : "有失败"}: ${checks - failures}/${checks}`);
