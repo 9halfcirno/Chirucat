@@ -146,6 +146,7 @@ export function getApp() {
  *   unregister: (id: string) => boolean,
  *   hasPage: (id: string) => boolean,
  *   getPage: (id: string) => object | undefined,
+ *   refresh: () => undefined,
  *   listPages: () => Array<{ id: string, title: string, icon?: string }>,
  *   navigate: (id: string, opts?: { push?: boolean }) => Promise<void>,
  *   start: () => object,
@@ -342,6 +343,13 @@ export function createApp(options = {}) {
 	/** 取页面定义 (未注册返回 undefined) */
 	function getPage(id) {
 		return pages.get(id);
+	}
+
+	/** 刷新当前页面 */
+	function refresh() {
+		let id = current?.id;
+		if (!id) return;
+		navigate(current.id);
 	}
 
 	/** 已注册页面的摘要, 按一级导航顺序 */
@@ -654,6 +662,7 @@ export function createApp(options = {}) {
 		register,
 		update,
 		unregister,
+		refresh,
 		hasPage,
 		getPage,
 		listPages,

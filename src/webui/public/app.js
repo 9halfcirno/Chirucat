@@ -144,6 +144,7 @@ let bootstrapped = false;
  */
 function enterMain() {
 	if (bootstrapped) {
+		app.refresh(); // 避免页面加载时因为未异步检测到未鉴权导致登陆后也看到失败字样
 		showMain();
 		return;
 	}

@@ -22,7 +22,7 @@ const DOMAIN_TITLES = {
 	core: "核心",
 	webui: "WebUI",
 	statistics: "统计",
-	logging: "日志级别",
+	logging: "日志",
 };
 
 export default {
