@@ -121,8 +121,16 @@ export class Bot extends EventEmitter {
 	 * 基本只改变运行态, 不写 state.json —— 期望态由 setEnable 或外部改文件表达。
 	 * 例外是起不来的插件: 加载失败的 id 会从期望列表移除(见 dropUnstartable),
 	 * 否则文件里记着"开着"、界面上却是"关着"。
+	 *
+	 * 与其余运行态变更共用同一条串行队列: 不排队的话, 并发 start 会重复扫描/同步,
+	 * 且 delete 释放时无法等到启动中的流程结束, 会留下无人释放的插件实例。
 	 */
 	async start() {
+		return this.serialize(() => this.startInternal());
+	}
+
+	/** 入队后的启动实现: 调用方必须已持有串行队列 */
+	private async startInternal() {
 		if (this.running) return; // 幂等
 		this.runningAt = Date.now();
 
@@ -143,15 +151,26 @@ export class Bot extends EventEmitter {
 	 * 关闭Bot: 卸载全部启用插件。
 	 *
 	 * 同样只改运行态, 不写 state.json: 停一次不等于"以后都别启动"。
+	 * 与 start 共用串行队列, 避免与启动交错、也避免 delete 在卸载途中删目录。
 	 */
 	async stop() {
+		return this.serialize(() => this.stopInternal());
+	}
+
+	/** 入队后的停止实现: 调用方必须已持有串行队列 */
+	private async stopInternal() {
 		if (!this.running) return; // 幂等
 		this.running = false; // 先置位, 防止重入
 
+		await this.unloadAll();
+		this.logger.log(`${this.name || this.id} 停止成功`);
+	}
+
+	/** 卸载当前全部已启用插件(按注册顺序) */
+	private async unloadAll() {
 		for (const plugin of [...this.plugin.enabledPlugins]) {
 			await this.plugin.unload(plugin.id);
 		}
-		this.logger.log(`${this.name || this.id} 停止成功`);
 	}
 
 	/**
@@ -162,7 +181,7 @@ export class Bot extends EventEmitter {
 	 */
 	async setEnable(enable: boolean) {
 		await this.serialize(async () => {
-			enable ? await this.start() : await this.stop();
+			enable ? await this.startInternal() : await this.stopInternal();
 			await this.state.setEnable(this.running);
 		});
 	}
@@ -250,12 +269,12 @@ export class Bot extends EventEmitter {
 		if (desired.enable && !this.running) {
 			// start 内部已经 scan + 按期望加载插件, 这里不能再同步一次:
 			// 加载失败的插件停在 error 状态, 重复同步会让它把 init 再跑一遍
-			await this.start();
+			await this.startInternal();
 			return;
 		}
 
 		if (!desired.enable && this.running) {
-			await this.stop();
+			await this.stopInternal();
 			return;
 		}
 
@@ -289,7 +308,10 @@ export class Bot extends EventEmitter {
 		this.state.close();
 		this.settings.close();
 
-		if (this.running) await this.stop();
+		// 队列已排空: 此刻仍挂着的已启用插件(运行中的 Bot, 或 stop 中途失败留下的)
+		// 必须在调用方删目录之前全部卸载, 否则实例成孤儿、卸载还会和删目录并行
+		this.running = false;
+		await this.unloadAll();
 	}
 
 	dispatch(event: BotEvents, meta: BotEventMeta) {

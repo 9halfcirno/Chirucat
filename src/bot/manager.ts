@@ -59,7 +59,12 @@ export class BotManager {
 		for (const [id, bot] of [...this.bots]) {
 			if (!seen.has(id) && !bot.running) {
 				// 目录已不存在, 顺手停掉状态文件监听, 避免残留句柄
-				await bot.dispose();
+				// 单个 Bot 释放失败(如插件卸载出错)不应拖垮整次扫描
+				try {
+					await bot.dispose();
+				} catch (e) {
+					logger.error(`释放 Bot ${id} 失败: ${e instanceof Error ? e.message : e}`);
+				}
 				this.bots.delete(id);
 			}
 		}
