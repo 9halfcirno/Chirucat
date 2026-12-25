@@ -448,7 +448,7 @@ input.config-slider:focus-visible,
 	max-width: 100%;
 	/* flex/grid 子项默认不会被压到内容宽度以下, 显式放开 */
 	min-width: 0;
-	overflow-x: auto;
+	overflow: auto clip; /* 我去我去，css什么时候支持这样了，我单轴粘性表头！！！ */
 }
 
 .config-table-scroll.config-table-fit {
@@ -484,13 +484,6 @@ input.config-slider:focus-visible,
 	z-index: 2;
 	color: var(--fg-muted);
 	background-color: var(--bg-panel, #fff);
-	box-shadow:
-		inset 0 -1px 0 var(--border-strong),
-		/* 表头的"天花板": sticky 钉在滚动容器内容边(让开其 padding), 顶部的
-		   padding 条会透出滚过的行。这层与表体同色的实心阴影钉住时盖住缝隙;
-		   未钉住时恰好落进表格外壳的 padding-top(同为 sp-3)里, 同色不可见。 */
-		0 calc(-1 * var(--sp-3)) 0 var(--bg-panel, #fff);
-	/* border-bottom: 1px solid var(--border-strong); */
 }
 
 .config-table tbody tr+tr td {

@@ -32,28 +32,40 @@
 
 	/* ---- 表面: 白 → 浅青白 → 灰卡片 → 深一档灰井 ---- */
 	--bg-app: #ffffff;
-	--bg-activity: #efefef;   /* 活动栏: 面板灰, 与内容区拉开一档 */
-	--bg-sidebar: #fbffff;    /* 次级侧栏: 菜单面 */
-	--bg-panel: #f5f5f5;      /* 卡片 / 内容表面: 中性浅灰, 叠在白窗口底上 */
-	--bg-elevated: #fbffff;   /* 浮层: 近白带青 (靠描边分层, 不加深) */
-	--bg-input: #ffffff;      /* 输入底色: 纯白 */
+	--bg-activity: #efefef;
+	/* 活动栏: 面板灰, 与内容区拉开一档 */
+	--bg-sidebar: #fbffff;
+	/* 次级侧栏: 菜单面 */
+	--bg-panel: #f5f5f5;
+	/* 卡片 / 内容表面: 中性浅灰, 叠在白窗口底上 */
+	--bg-elevated: #fbffff;
+	/* 浮层: 近白带青 (靠描边分层, 不加深) */
+	--bg-input: #ffffff;
+	/* 输入底色: 纯白 */
 
 	/* 交互态: hover 落在浅青项底上, 选中/激活用同色加深 */
 	--bg-hover: rgba(131, 206, 215, 0.20);
-	--bg-active: #daebf6;     /* --ui-accent-bg */
-	--bg-selected: #edfdff;   /* --ui-item: 选中行 / 列表项 */
+	--bg-active: #daebf6;
+	/* --ui-accent-bg */
+	--bg-selected: #edfdff;
+	/* --ui-item: 选中行 / 列表项 */
 
 	/* 皮肤自有中性色 (面板两档 + 两档描边 + 面板右下边), 供第 4 节使用 */
-	--cu-panel: #efefef;       /* --ui-panel: 设置分组底 */
-	--cu-panel-dark: #d5d5d5;  /* --ui-panel-dark: 列表井 / 需要强中性底处 */
-	--cu-border: #d7d7d7;     /* 普通分隔线与输入描边 */
+	--cu-panel: #efefef;
+	/* --ui-panel: 设置分组底 */
+	--cu-panel-dark: #d5d5d5;
+	/* --ui-panel-dark: 列表井 / 需要强中性底处 */
+	--cu-border: #d7d7d7;
+	/* 普通分隔线与输入描边 */
 	--cu-border-strong: #bbbbbb;
 	--cu-border-cyan: #83ced7;
-	--cu-edge: #d7d7d7;       /* 卡片/面板的右+下 2px 边: 比面板底略深一档 */
+	--cu-edge: #d7d7d7;
+	/* 卡片/面板的右+下 2px 边: 比面板底略深一档 */
 
 	/* ---- 文字: 深灰而不是纯黑 ---- */
 	--fg: #444444;
-	--fg-muted: #767676;      /* 比基线 #888 稍深, 保住小字号对比 */
+	--fg-muted: #767676;
+	/* 比基线 #888 稍深, 保住小字号对比 */
 	--fg-subtle: #8b8b8b;
 	--fg-on-accent: #ffffff;
 
@@ -62,12 +74,17 @@
 	--border-strong: var(--cu-border-strong);
 
 	/* ---- 语义 ---- */
-	--accent: #1f74af;        /* 交互文字色必须能压在浅灰上读清 */
+	--accent: #1f74af;
+	/* 交互文字色必须能压在浅灰上读清 */
 	--accent-hover: #18608f;
-	--accent-bright: #45c6ff; /* 焦点环 / 填充式强调: 只做指示不做文字 */
-	--ok: #4f8a68;            /* 基线 #86b998 在浅底做文字太淡, 压深一档 */
-	--warn: #a3823a;          /* 基线 #d7b76a 同上 */
-	--danger: #c06565;        /* 基线 #d78a8a 同上 */
+	--accent-bright: #45c6ff;
+	/* 焦点环 / 填充式强调: 只做指示不做文字 */
+	--ok: #4f8a68;
+	/* 基线 #86b998 在浅底做文字太淡, 压深一档 */
+	--warn: #a3823a;
+	/* 基线 #d7b76a 同上 */
+	--danger: #c06565;
+	/* 基线 #d78a8a 同上 */
 
 	--accent-soft: rgba(69, 198, 255, 0.14);
 	--ok-soft: #eff8f0;
@@ -130,7 +147,8 @@
 	--btn-bg: #f1f1f1;
 	--btn-border: var(--cu-border-strong);
 	--btn-fw: 500;
-	--btn-ls: 0.02em;        /* 按钮/标签用字距而非全大写, 避免中文标题变形 */
+	--btn-ls: 0.02em;
+	/* 按钮/标签用字距而非全大写, 避免中文标题变形 */
 	--icon-btn-r: var(--r-md);
 	--input-focus-ring: 0 0 0 2px rgba(69, 198, 255, 0.45);
 	--card-border: var(--cu-border);
@@ -141,7 +159,8 @@
 	--dialog-title-fw: 600;
 	--tooltip-r: var(--r-sm);
 	--tooltip-px: var(--sp-2);
-	--bar-h: 8px;            /* 进度条带边框, 需要厚度才看得出轨道 */
+	--bar-h: 8px;
+	/* 进度条带边框, 需要厚度才看得出轨道 */
 	--activity-r: var(--r-sm);
 	--nav-gap: 0;
 	--nav-edge: var(--sp-2);
@@ -186,7 +205,8 @@
 	--fg: #dce8ec;
 	--fg-muted: #a6b7bf;
 	--fg-subtle: #7f929b;
-	--fg-on-accent: #0e1a22;  /* 深色档强调是浅青蓝, 文字取深 */
+	--fg-on-accent: #0e1a22;
+	/* 深色档强调是浅青蓝, 文字取深 */
 
 	--border: var(--cu-border);
 	--border-strong: var(--cu-border-strong);
@@ -354,18 +374,17 @@
  * 这是结构性的边, 不是模糊阴影 —— 不要用 box-shadow 代替。
  * 浮起来的表面 (弹窗 / 下拉 / Toast / 登录卡) 不在这条规律里, 仍走整圈青边。 */
 
-:root[data-theme^="chirucat"] :is(
-		.card,
-		.stats-card,
-		.stats-chart-box,
-		.stats-rank,
-		.users-bind-group,
-		.users-id,
-		.users-stat-card,
-		.test-log,
-		.config-group-box,
-		.config-table-box,
-		.config-checkbox-group) {
+:root[data-theme^="chirucat"] :is(.card,
+	.stats-card,
+	.stats-chart-box,
+	.stats-rank,
+	.users-bind-group,
+	.users-id,
+	.users-stat-card,
+	.test-log,
+	.config-group-box,
+	.config-table-box,
+	.config-checkbox-group) {
 	border: 0;
 	border-right: 2px solid var(--cu-edge);
 	border-bottom: 2px solid var(--cu-edge);
@@ -374,9 +393,8 @@
 /* 概览卡在各自页面 css 里走的是 --glass-bg (近白带青), 不是 .card 的
  * --bg-panel —— 上面虽然给它们画了卡片的右下边, 底色却漏改了。这里补齐:
  * 与本皮肤其它卡片同档的中性灰, 去掉青白。只作用于 chirucat, 不碰共享 css。 */
-:root[data-theme^="chirucat"] :is(
-		.stats-card, .stats-chart-box, .stats-rank,
-		.users-stat-card) {
+:root[data-theme^="chirucat"] :is(.stats-card, .stats-chart-box, .stats-rank,
+	.users-stat-card) {
 	background: var(--bg-panel);
 	backdrop-filter: none;
 }
@@ -461,7 +479,13 @@
 /* 各页自绘的表格: 表头补面板灰 + 2px 下边 (真 border 即可) */
 :root[data-theme^="chirucat"] table th {
 	background: var(--cu-panel);
-	border-bottom: 2px solid var(--cu-edge);
+}
+
+:root[data-theme^="chirucat"] table thead th {
+	box-shadow:
+		inset 0 -4px 0 var(--cu-edge),
+		inset 0 -1px 0 var(--border-strong),
+		0 calc(-1 * var(--sp-3)) 0 var(--bg-panel, #fff);
 }
 
 /* 配置编辑器的表头吸顶 (position: sticky) + border-collapse 下, 真 border 会在
@@ -470,7 +494,6 @@
 :root[data-theme^="chirucat"] .config-table th {
 	background: var(--bg-activity);
 	color: var(--fg-muted);
-	box-shadow: inset 0 -2px 0 var(--cu-edge);
 }
 
 /* ---- 进度条: 矩形轨道 + 右下 2px 边, 不做胶囊 ---- */
@@ -560,19 +583,18 @@
  * 页面样式里有批控件用 999px 画胶囊 (范围按钮 / 类型徽章 / 进度轨)。
  * 本皮肤不出现胶囊, 但也不去改各页 CSS, 在这里统一收成一个圆角档位。 */
 
-:root[data-theme^="chirucat"] :is(
-		.stats-range,
-		.users-range,
-		.stats-rank-track,
-		.stats-rank-fill,
-		.users-bar-track,
-		.users-bar-fill,
-		.users-badge,
-		.plugin-card-type,
-		.bot-info-state,
-		.bot-info-hint,
-		.bot-adapter-chip,
-		.info-chip) {
+:root[data-theme^="chirucat"] :is(.stats-range,
+	.users-range,
+	.stats-rank-track,
+	.stats-rank-fill,
+	.users-bar-track,
+	.users-bar-fill,
+	.users-badge,
+	.plugin-card-type,
+	.bot-info-state,
+	.bot-info-hint,
+	.bot-adapter-chip,
+	.info-chip) {
 	border-radius: var(--r-sm);
 }
 
@@ -608,4 +630,3 @@
 :root[data-theme^="chirucat"] :is(.stats-rank-fill, .users-bar-fill) {
 	background: var(--cu-slider-fill);
 }
-
