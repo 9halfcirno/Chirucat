@@ -77,6 +77,20 @@ function defaultValueOf(define) {
 	}
 }
 
+/**
+ * 数值输入的即时规范化: 可解析的数字字符串转成数字, 与后端 coerceValues 对齐
+ *
+ * 空串与转不动的原样保留 —— 打字打到一半("-" / "1e")不能报错, 落盘时由后端
+ * 校验兜底。不转的话 holder 里是字符串, visible 的 equal/notEqual/in 拿数字
+ * target 严格比较会失配。
+ */
+function normalizeInputValue(valueType, raw) {
+	if (valueType !== "number" || typeof raw !== "string") return raw;
+	if (raw.trim() === "") return raw;
+	const num = Number(raw);
+	return Number.isFinite(num) ? num : raw;
+}
+
 /* ---------- 对外入口 ---------- */
 
 /**
@@ -110,11 +124,17 @@ export function createConfigList(define) {
 	/** 顶层节点, 按 define.controls 顺序 */
 	const nodes = [];
 
+	/** 全部参与 visible 求值的节点 (顶层 + group 内, table 行内除外), 按 build 顺序 */
+	const refreshers = [];
+
 	const ctx = {
 		registry,
+		refreshers,
 		/** 任意控件的值发生变化: 重算全部可见性 (配置项数量很少, 不做增量优化) */
 		onValueChange() {
-			for (const node of nodes) node.refreshVisible();
+			// 必须遍历全量节点而不是顶层 nodes: group 内控件的 refreshVisible
+			// 没有别的触发途径, 漏掉它们会导致组内 visible 永不生效
+			for (const node of refreshers) node.refreshVisible();
 		},
 	};
 
@@ -292,6 +312,8 @@ function registerNode(ctx, opts, key, node) {
 /** 绑定 visible 的求值与显隐 (table 行内控件忽略 visible) */
 function bindVisible(node, define, el, ctx, opts) {
 	node.visible = true;
+	// 非 inline 节点统一登记进刷新名单: onValueChange 靠它覆盖 group 内控件
+	if (!opts.inline) ctx.refreshers.push(node);
 	node.refreshVisible = () => {
 		if (opts.inline) return;
 		const next = evalVisible(define.visible, ctx, 0);
@@ -377,7 +399,7 @@ function buildInput(define, holder, ctx, opts) {
 	}
 	if (define.immutable) input.disabled = true;
 	input.addEventListener("input", () => {
-		holder[define.id] = input.value;
+		holder[define.id] = normalizeInputValue(define.valueType, input.value);
 		ctx.onValueChange();
 	});
 	field.append(input);

@@ -7,6 +7,7 @@ import type { CoreOption } from "./types";
 import { buildWarning } from "./node-check";
 import { ArgParseError, createParser, type ParseResult, type ValuesOf } from "./utils/cli";
 import { features } from "./node-features";
+import { acquireProcessLock, LockHeldError, type ProcessLock } from "./utils/process-lock";
 
 const logger = new Logger("App");
 
@@ -15,6 +16,68 @@ const CLOSE_TIMEOUT = 10_000;
 
 let core: Core | null = null;
 let exiting = false;
+
+/** 进程锁文件位置 */
+const LOCK_FILE = path.join(root, "data", "chirucat.lock");
+
+/** 锁文件看门狗间隔(ms): 覆盖"运行中锁文件被外部删除"的场景 */
+const LOCK_CHECK_INTERVAL = 5_000;
+
+/**
+ * 进程锁: 防多开
+ */
+let processLock: ProcessLock | null = null;
+let lockWatchdog: NodeJS.Timeout | null = null;
+
+/** 启动失败或退出时释放进程锁; 未持有则不动 */
+function releaseProcessLock(): void {
+	if (lockWatchdog) {
+		clearInterval(lockWatchdog);
+		lockWatchdog = null;
+	}
+	processLock?.release();
+	processLock = null;
+}
+
+/** 写进锁文件的附加信息 */
+function lockExtra(): Record<string, unknown> {
+	return appVersion ? { version: appVersion } : {};
+}
+
+/**
+ * 进程锁看门狗
+ */
+function startLockWatchdog(): void {
+	if (lockWatchdog) return;
+	lockWatchdog = setInterval(() => {
+		if (exiting || !processLock) return;
+		const state = processLock.verify();
+		if (state === "ok") return;
+
+		try {
+			processLock = acquireProcessLock(LOCK_FILE, lockExtra());
+			logger.warn(state === "conflict"
+				? "进程锁曾被其他进程短暂持有, 已经拿回来啦~"
+				: "进程锁文件丢失或被篡改, Chirucat 找了个新的");
+		} catch (e) {
+			if (e instanceof LockHeldError) {
+				logger.error(
+					`检测到另一个 Chirucat 实例 (pid=${e.holder.pid}, 启动于 ` +
+					`${new Date(e.holder.startedAt).toLocaleString()}) 已持有进程锁 ` +
+					"锁文件在运行中被外部删除后, 新进程抢到了锁。本进程主动退出让位, " +
+					"避免并发或损坏文件",
+				);
+				void exit(0);
+				return;
+			}
+			logger.error("进程锁核验/重建失败, 将在下个周期重试: ", e);
+		}
+	}, LOCK_CHECK_INTERVAL);
+	lockWatchdog.unref(); // 只做核验, 不应阻止进程自然退出
+}
+
+/** 框架版本: 从 package.json 读一次, 启动横幅与进程锁共用 */
+let appVersion = "";
 
 /** 给异步操作加超时:超时后 reject,避免进程卡死 */
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
@@ -39,6 +102,15 @@ export async function startCore(options?: CoreOption): Promise<Core> {
 		await stopCore();
 	}
 
+	// 防多开: 抢进程锁(资源打开之前)。同进程已持有则跳过, 覆盖重启流程
+	try {
+		processLock ??= acquireProcessLock(LOCK_FILE, lockExtra());
+	} catch (e) {
+		if (e instanceof LockHeldError) logger.error(e.message);
+		throw e;
+	}
+	startLockWatchdog();
+
 	logger.log("正在启动 Chirucat 核心...");
 	try {
 		core = new Core(options);
@@ -46,7 +118,10 @@ export async function startCore(options?: CoreOption): Promise<Core> {
 		logger.log("Chirucat 核心启动成功！");
 		return core;
 	} catch (e) {
-		logger.error("Chirucat 核心启动失败: ", e);
+		if (!(e instanceof LockHeldError)) logger.error("Chirucat 核心启动失败: ", e);
+		// 启动失败时本进程没有在跑核心, 释放锁给下次启动留干净状态。
+		// 半初始化残留(webui端口等)由 init 内部与 OS 兜底, 不在这里收拾
+		releaseProcessLock();
 		throw e;
 	}
 }
@@ -88,6 +163,8 @@ async function exit(exitCode: number) {
 		if (exitCode === 0) exitCode = 1; // 关闭失败视为异常退出
 	}
 
+	releaseProcessLock();
+
 	logger.log("Chirucat 已退出");
 
 	process.exitCode = exitCode;
@@ -123,7 +200,11 @@ if (args.values["help"] === true) { // 显式带help
 	process.exit(0);
 }
 
-logger.log(`Chirucat V${(await readJSON(`${path.join(root, "package.json")}`)).version} =^ - ^= `)
+const packageInfo = await readJSON(`${path.join(root, "package.json")}`);
+if (typeof (packageInfo as { version?: unknown } | null)?.version === "string") {
+	appVersion = (packageInfo as { version: string }).version;
+}
+logger.log(`Chirucat V${appVersion} =(^· ∨ <^)=`)
 
 
 let verCheck;
