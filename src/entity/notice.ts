@@ -77,7 +77,7 @@ export class Notice<E extends NoticeEvent = NoticeEvent> extends Entity {
 			id: event.sessionId,
 			name: event.sessionName || '',
 			type: event.sessionType,
-			unionId: this.bot?.core.session?.unionOf(event.sessionId) ?? null,
+			unionId: this.bot.core.session!.unionOf(event.sessionId)!,
 		};
 
 		this.user = (
@@ -85,7 +85,7 @@ export class Notice<E extends NoticeEvent = NoticeEvent> extends Entity {
 				? {
 					id: event.memberId,
 					name: event.memberName || "",
-					unionId: this.bot?.core.user?.getUnion(event.memberId) ?? null,
+					unionId: this.bot.core.user!.getUnion(event.memberId)!,
 					permission: 0
 				}
 				: null
@@ -95,7 +95,7 @@ export class Notice<E extends NoticeEvent = NoticeEvent> extends Entity {
 			? {
 				id: event.operatorId,
 				name: event.operatorName || "",
-				unionId: this.bot?.core.user?.getUnion(event.operatorId) ?? null,
+				unionId: this.bot.core.user!.getUnion(event.operatorId)!,
 				permission: 0
 			}
 			: null;

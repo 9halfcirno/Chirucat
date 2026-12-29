@@ -116,6 +116,8 @@ type SessionPlatformInfo = {
 
 除`all`方法外, 其他方法的第二个参数均为消息处理函数
 
+需要动态调整消息匹配的可以调用返回的注销函数
+
 消息处理函数: `(msg: Message) => void` ([Message指路](../../objects/message.md))
 
 ### command对象

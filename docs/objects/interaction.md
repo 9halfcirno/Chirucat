@@ -24,7 +24,7 @@
 - `session`: 交互发生的会话信息
   - `id`: 会话uuid
   - `type`: 会话类型, 值为`private`, `group`, `channel`其中之一
-  - `unionId`: 该会话所属的逻辑会话组ID, 未登记时为`null`
+  - `unionId`: 该会话所属的逻辑会话组ID
 
 ### 方法
 

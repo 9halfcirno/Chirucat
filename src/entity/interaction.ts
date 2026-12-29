@@ -62,12 +62,12 @@ export class Interaction extends Entity {
 			id: event.sessionId,
 			name: event.sessionName || '',
 			type: event.sessionType,
-			unionId: this.bot?.core.session?.unionOf(event.sessionId) ?? null,
+			unionId: this.bot.core.session!.unionOf(event.sessionId)!,
 		}
 		this.sender = {
 			id: event.senderId,
 			name: event.senderName || '',
-			unionId: this.bot?.core.user?.getUnion(event.senderId) ?? null,
+			unionId: this.bot.core.user!.getUnion(event.senderId)!,
 			permission: 0 // 默认均为0，即没有任何权限
 		}
 	}

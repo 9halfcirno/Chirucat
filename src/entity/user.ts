@@ -6,7 +6,7 @@ export interface User {
 	name: string;
 
 	/** 用户的内部组id, 用于跨平台识别同一用户 */
-	unionId: string | null;
+	unionId: string;
 
 	/** 用户权限等级, 数值越高等级越高 */
 	permission: number;

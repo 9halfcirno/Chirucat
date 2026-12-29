@@ -34,12 +34,12 @@ export class Message extends Entity {
 			id: event.sessionId,
 			name: event.sessionName || '',
 			type: event.sessionType,
-			unionId: this.bot?.core.session?.unionOf(event.sessionId) ?? null,
+			unionId: this.bot.core.session!.unionOf(event.sessionId)!,
 		}
 		this.sender = {
 			id: event.senderId,
 			name: event.senderName || '',
-			unionId: this.bot?.core.user?.getUnion(event.senderId) ?? null,
+			unionId: this.bot.core.user!.getUnion(event.senderId)!,
 			permission: 0 // 默认均为0，即没有任何权限
 		}
 
@@ -51,7 +51,7 @@ export class Message extends Entity {
 				sender: {
 					id: event.quote.senderId,
 					name: event.quote.senderName,
-					unionId: this.bot?.core.user?.getUnion(event.quote.senderId) ?? null,
+					unionId: this.bot.core.user!.getUnion(event.quote.senderId)!,
 					permission: 0
 				}
 			}
@@ -79,14 +79,18 @@ export class Message extends Entity {
 	}
 
 	/**
-	 * 撤回该消息对象对应的消息, 注意!通常该消息为用户消息而非Bot发送的消息, 可能需要管理员等权限
+	 * 撤回消息
+	 * @param id 目标消息的 id ，省略时指向此对象对应的消息
+	 * 
+	 * 通常撤回非机器人发送的消息需要机器人在会话中拥有删除消息能力
+	 * 
 	 * @returns 是否撤回成功
 	 */
-	delete() {
+	delete(id?: string) {
 		return this.action({
 			type: "message.delete",
 			session: this.session.id,
-			id: this.id
+			id: id ?? this.id
 		})
 	}
 }

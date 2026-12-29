@@ -154,6 +154,11 @@ export abstract class ManagedContextBase {
 		);
 		this.message = new MessageAPI((entry) => {
 			this._onMessageCallback.push(entry);
+			return () => {
+				let idx = this._onMessageCallback.indexOf(entry);
+				if (idx === -1) return;
+				this._onMessageCallback.splice(idx, 1);
+			}
 		});
 		this.interaction = new InteractionAPI((entry) => {
 			this._onInteractionCallback.push(entry);

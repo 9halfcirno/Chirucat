@@ -53,7 +53,8 @@
     "@types/express": "^5.0.6",
     "@types/node": "^26.1.1",
     "@types/ws": "^8.18.1",
-    "tsx": "^4.23.4"
+    "tsx": "^4.23.4",
+    "typescript": "^7.1.2"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",
