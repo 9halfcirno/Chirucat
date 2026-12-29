@@ -102,7 +102,10 @@ export abstract class ManagedContextBase {
 	/** 通知(成员/会话生命周期)回调注册入口, 组织风格与 message 一致 */
 	notice: PluginNoticeAPI;
 	fs: PluginFileSystemAPI;
-	/** 插件代码根目录的只读文件访问 */
+	/** 
+	 * 插件代码根目录的只读文件访问
+	 * @deprecated 计划在 0.7.0 更换为 assets 对象
+	 */
 	plugin: ReadonlyFsAPI;
 	kv: PluginKVAPI;
 	/** 插件配置(只读), 未声明配置时为空配置 */
