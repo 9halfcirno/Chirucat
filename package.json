@@ -1,6 +1,6 @@
 {
   "name": "chirucat",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "采用Core + Adapter架构的聊天机器人框架",
   "keywords": [
     "bot",
