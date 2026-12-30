@@ -102,10 +102,10 @@ try {
 	// 哨兵路径用 JSON 转义后内联: Windows 路径里的反斜杠直接拼进源码会把它打断
 	await makeProbeService("probe", `
 import fs from "node:fs";
-export default { init() { fs.writeFileSync(${JSON.stringify(marker)}, "1"); } };
+export default { enable() { fs.writeFileSync(${JSON.stringify(marker)}, "1"); } };
 `);
 	await makeProbeService("probe-fail", `
-export default { init() { throw new Error("probe init boom"); } };
+export default { enable() { throw new Error("probe init boom"); } };
 `);
 
 	await core.services.scan(probeDir);

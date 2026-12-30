@@ -30,7 +30,7 @@ export interface MessageCreateEvent extends BotEvent {
 	/** 消息纯文本内容 */
 	text: string;
 	/** 消息富文本内容 */
-	richContent: Array<MessageBlockReceive>;
+	blocks: Array<MessageBlockReceive>;
 
 	/**
 	 * 该消息是否 @ 了本 Bot(即收到该事件的适配器自身)。
@@ -71,7 +71,7 @@ export interface MessageQuote {
 	/** 消息纯文本内容 */
 	text: string;
 	/** 消息富文本内容 */
-	richContent: Array<MessageBlockReceive>;
+	blocks: Array<MessageBlockReceive>;
 
 	/** 发送者框架id, 从UserManager获取 */
 	senderId: string;

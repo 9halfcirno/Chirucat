@@ -21,12 +21,12 @@ type SendResult = {
 	error?: string;
 };
 
-// 模块级状态 —— 每 Bot 一份模块实例, 与 init/unload 成对
+// 模块级状态 —— 每 Bot 一份模块实例, 与 enable/disable 成对
 /** 本插件创建的定时器, unload 时统一清理 */
 const timers = new Set<ReturnType<typeof setTimeout>>();
 
 export default {
-	init(ctx: PluginContext) {
+	enable(ctx: PluginContext) {
 		// ==================== 子命令路由表 ====================
 		// key = 子命令名; feature = 在 config.features 里对应的复选框 value
 		const routes: Record<
@@ -37,7 +37,7 @@ export default {
 				feature: "reply",
 				handler: async (msg) => {
 					await msg.reply(
-						`测试引用回复: \n- 消息ID: ${msg.id}\n- 引用Token: ${msg.token}`,
+						`测试引用回复: \n- 消息ID: ${msg.id}\n- 引用Token: ${msg.quoteToken}`,
 						{ quote: true }
 					);
 				},
@@ -294,7 +294,7 @@ export default {
 		});
 	},
 
-	unload() {
+	disable() {
 		for (const t of timers) clearTimeout(t);
 		timers.clear();
 	},

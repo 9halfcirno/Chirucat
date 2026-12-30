@@ -40,10 +40,10 @@ export class SessionManager {
 	#stmtLastInternal!: sqlite.Statement<[string], { last_internal_id: string | null }>;
 	#stmtListMembers!: sqlite.Statement<[string], { sessionId: string; platform: string; type: SessionType; id: string }>;
 
-	#txGet!: (platform: string, type: SessionType, id: string) => string;
+	#txResolve!: (platform: string, type: SessionType, id: string) => string;
 	// 事务包装
-	#txBind!: (internalId: string, sessionUuid: string) => boolean;
-	#txUnbind!: (internalId: string, sessionUuid: string) => boolean;
+	#txBind!: (unionId: string, sessionUuid: string) => boolean;
+	#txUnbind!: (unionId: string, sessionUuid: string) => boolean;
 
 	constructor(db: sqlite.Database) {
 		this.db = db;
@@ -129,7 +129,7 @@ export class SessionManager {
 			ORDER BY s.platform_name, s.platform_type, s.platform_id
 		`);
 
-		this.#txGet = this.db.transaction((platformName: string, sessionType: SessionType, platformId: string) => {
+		this.#txResolve = this.db.transaction((platformName: string, sessionType: SessionType, platformId: string) => {
 			// 1. 先尝试直接查询
 			let sessionUuid: string;
 			const row = this.#stmtSessionByKey.get(platformName, sessionType, platformId);
@@ -148,15 +148,15 @@ export class SessionManager {
 			// 4. 确保该会话有默认逻辑组（独立成组）
 			const linkRow = this.#stmtLinkInternal.get(sessionUuid);
 			if (!linkRow) {
-				const defaultInternalId = uuidv5(sessionUuid, CHIRUCAT_SESSION_UNION_NS);
-				this.#stmtInsertLink.run(sessionUuid, defaultInternalId);
+				const defaultUnionId = uuidv5(sessionUuid, CHIRUCAT_SESSION_UNION_NS);
+				this.#stmtInsertLink.run(sessionUuid, defaultUnionId);
 			}
 
 			return sessionUuid;
 		});
 
 		// 绑定事务
-		this.#txBind = this.db.transaction((internalId: string, sessionUuid: string) => {
+		this.#txBind = this.db.transaction((unionId: string, sessionUuid: string) => {
 			// 校验会话是否存在
 			const physical = this.#stmtSessionExists.get(sessionUuid);
 			if (!physical) {
@@ -167,24 +167,24 @@ export class SessionManager {
 			const current = this.#stmtLinkInternal.get(sessionUuid);
 
 			// 已在该组时不算变更, 也不应覆盖历史记录
-			if (current?.internal_id === internalId) return false;
+			if (current?.internal_id === unionId) return false;
 
-			this.#stmtBind.run(sessionUuid, internalId, current?.internal_id ?? null);
+			this.#stmtBind.run(sessionUuid, unionId, current?.internal_id ?? null);
 
 			return true;
 		});
 
 		// 解绑事务
-		this.#txUnbind = this.db.transaction((internalId: string, sessionUuid: string) => {
+		this.#txUnbind = this.db.transaction((unionId: string, sessionUuid: string) => {
 			const current = this.#stmtLinkInternal.get(sessionUuid);
 
-			if (!current || current.internal_id !== internalId) {
+			if (!current || current.internal_id !== unionId) {
 				return false;
 			}
 
 			// 分配一个新的逻辑组 ID，实现解绑; 原组 ID 记入 last_internal_id 以便回退
-			const newInternalId = uuidv5(sessionUuid, CHIRUCAT_SESSION_UNION_NS);
-			const result = this.#stmtUnbind.run(newInternalId, current.internal_id, sessionUuid);
+			const newUnionId = uuidv5(sessionUuid, CHIRUCAT_SESSION_UNION_NS);
+			const result = this.#stmtUnbind.run(newUnionId, current.internal_id, sessionUuid);
 
 			return result.changes > 0;
 		});
@@ -196,18 +196,18 @@ export class SessionManager {
 	 * @param type 会话类型
 	 * @param id 平台会话 id
 	 */
-	get(platform: string, type: SessionType, id: string): string {
+	resolve(platform: string, type: SessionType, id: string): string {
 		if (!this.db.open) throw new StateError(`Internal表连接已关闭`);
 
-		return this.#txGet(platform, type, id);
+		return this.#txResolve(platform, type, id);
 	}
 
 	/**
 	 * 纯查询: 根据平台, 类型与平台会话 ID 查找会话 UUID, 不产生任何写入。
-	 * 与 get() 的区别是会话不存在时返回 null, 而不会创建会话记录。
+	 * 与 resolve() 的区别是会话不存在时返回 null, 而不会创建会话记录。
 	 * @returns 会话 UUID; 不存在则返回 null
 	 */
-	find(platform: string, type: SessionType, id: string): string | null {
+	get(platform: string, type: SessionType, id: string): string | null {
 		if (!this.db.open) throw new StateError(`Internal表连接已关闭`);
 
 		const row = this.#stmtSessionByKey.get(platform, type, id);
@@ -272,8 +272,8 @@ export class SessionManager {
 		const row = this.#stmtLinkInternal.get(sessionId);
 		if (row) return row.internal_id;
 
-		const defaultInternalId = uuidv5(sessionId, CHIRUCAT_SESSION_UNION_NS);
-		this.#stmtInsertLink.run(sessionId, defaultInternalId);
+		const defaultUnionId = uuidv5(sessionId, CHIRUCAT_SESSION_UNION_NS);
+		this.#stmtInsertLink.run(sessionId, defaultUnionId);
 
 		// 再次查询返回（防止并发冲突时 INSERT 被 IGNORE 导致拿不到实际值）
 		return this.#stmtLinkInternal.get(sessionId)!.internal_id;
@@ -296,23 +296,23 @@ export class SessionManager {
 
 	/**
 	 * 将会话绑定到指定逻辑组。逻辑组不存在时隐式创建。
-	 * @param internalId 逻辑组 ID
+	 * @param unionId 逻辑组 ID
 	 * @param sessionUuid 会话 UUID（必须已存在于 session_map）
 	 * @returns 是否发生实际变更
 	 */
-	bind(internalId: string, sessionUuid: string): boolean {
+	bind(unionId: string, sessionUuid: string): boolean {
 		if (!this.db.open) throw new StateError(`Internal表连接已关闭`);
 
-		return this.#txBind(internalId, sessionUuid);
+		return this.#txBind(unionId, sessionUuid);
 	}
 
 	/**
 	 * 将指定会话从指定逻辑组解绑，解绑后独立成组。
 	 */
-	unbind(internalId: string, sessionUuid: string): boolean {
+	unbind(unionId: string, sessionUuid: string): boolean {
 		if (!this.db.open) throw new StateError(`Internal表连接已关闭`);
 
-		return this.#txUnbind(internalId, sessionUuid);
+		return this.#txUnbind(unionId, sessionUuid);
 	}
 
 	/**
@@ -343,10 +343,10 @@ export class SessionManager {
 	/**
 	 * 查询指定逻辑组下的全部会话。
 	 */
-	listMembers(internalId: string): SessionLinkMember[] {
+	listMembers(unionId: string): SessionLinkMember[] {
 		if (!this.db.open) throw new StateError(`Internal表连接已关闭`);
 
-		const rows = this.#stmtListMembers.all(internalId);
+		const rows = this.#stmtListMembers.all(unionId);
 
 		return rows.map(row => ({
 			sessionId: row.sessionId,

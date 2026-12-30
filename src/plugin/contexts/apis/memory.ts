@@ -66,14 +66,14 @@ function assertStorable(value: unknown, key: string, path: unknown[] = []): void
 	if (typeof value === "function" || typeof value === "symbol") {
 		throw new StateError(
 			`memory: 写入键 ${key} 失败, 值里有${typeof value === "function" ? "函数" : "Symbol"}` +
-			`; 暂存只收纯数据, 回调请改为在 init 里按数据重新注册`);
+			`; 暂存只收纯数据, 回调请改为在 enable 里按数据重新注册`);
 	}
 
 	if (value === null || typeof value !== "object") return;
 
 	if (path.includes(value)) {
 		throw new StateError(
-			`memory: 写入键 ${key} 失败, 值里有循环引用; 八成是把活动对象(msg / entity / ctx)存进来了, 请只存需要的字段`);
+			`memory: 写入键 ${key} 失败, 值里有循环引用`);
 	}
 
 	path.push(value);

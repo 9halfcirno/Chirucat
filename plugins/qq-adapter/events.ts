@@ -156,16 +156,16 @@ export function buildMessageCreate(
 		if (platformId) names.set(platformId, user.username ?? "");
 	}
 
-	const richContent: MessageBlockReceive[] = parseContent(text, {
+	const blocks: MessageBlockReceive[] = parseContent(text, {
 		resolveId: (platformId) => deps.resolveUserId(platformId),
 		names
 	});
 
 	// 图片/视频/语音附件追加为对应的媒体消息段
-	richContent.push(...attachmentsToBlocks(data.attachments));
+	blocks.push(...attachmentsToBlocks(data.attachments));
 
 	// 空消息(如纯图片且无文本)时兜底一个空文本段, 保证 blocks 非空
-	if (richContent.length === 0) richContent.push({ type: "text", text });
+	if (blocks.length === 0) blocks.push({ type: "text", text });
 
 	const event: MessageCreateEvent = {
 		type: "message.create",
@@ -175,7 +175,7 @@ export function buildMessageCreate(
 		sessionType: route.sessionType,
 		sessionId: deps.resolveSessionId(route.sessionType, sessionPlatformId),
 		text,
-		richContent,
+		blocks,
 		mentionedSelf: isMentionedSelf(data, route),
 		quoteToken: resolveQuoteToken(data),
 		time: Date.now(),
@@ -334,18 +334,18 @@ export function buildQuote(data: QQMessageData, deps: QQEventDeps): MessageQuote
 	const author = quoted.author ?? data.author;
 	const authorPlatformId = pickUserId(author);
 
-	const richContent: MessageBlockReceive[] = [{ type: "text", text: quotedText }];
+	const blocks: MessageBlockReceive[] = [{ type: "text", text: quotedText }];
 
 	// 被引用消息的图片附件(平台只为引用消息下发附件, 不含提及数组)
 	for (const attachment of quoted.attachments ?? []) {
 		const contentType = attachment?.content_type ?? "";
 		if (!attachment?.url || !contentType.startsWith("image/")) continue;
-		richContent.push({ type: "image", url: attachment.url });
+		blocks.push({ type: "image", url: attachment.url });
 	}
 
 	return {
 		text: quotedText,
-		richContent,
+		blocks,
 		senderId: authorPlatformId ? deps.resolveUserId(authorPlatformId) : "",
 		senderName: author?.username ?? ""
 	};

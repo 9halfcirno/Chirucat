@@ -5,7 +5,7 @@
 该上下文提供以下能力
 
 - [Bot双向通信](#bot双向通信)
-- [逃生舱发布](#逃生舱发布escapexports)
+- [逃生舱发布](#逃生舱发布escape)
 - [用户和会话信息转换](#用户和会话信息转换)
 
 ## Bot双向通信
@@ -29,9 +29,9 @@
   只投递给订阅了本适配器的插件(含服务插件); 派发的是平台原始包, 框架不解析其形状。
   已被协议建模的事件请走`dispatch`, 不要让同一份数据有两条到达消费者的路。
 
-## 逃生舱发布(escape/exports)
+## 逃生舱发布(escape)
 
-- `ctx.escape = value` / `ctx.exports = value`: 两个名字等价的别名, 把一份对象发布到**本Bot范围的逃生舱注册表**
+- `ctx.escape = value`: 把一份对象发布到**本Bot范围的逃生舱注册表**(`ctx.exports` 在适配器上不再作为别名, 读写都会抛出 `StateError`, 以免与普通插件的能力导出混淆)
 
 与[普通插件的exports](./normal.md#插件间导入导出exportsrequire)不同, 适配器的导出**不进`require`注册表**:
 它绑定在事件来源上, 消费者只能经`entity.escape()` / `ctx.adapterEscape()`取用(见[逃生舱](../adapter.md#逃生舱))。
@@ -49,7 +49,7 @@
 
 该对象在[基础方法](./normal.md#user对象)的基础上还有以下方法:
 
-- `get(platform: string, id: string): string`: 传入平台名和用户平台id, 返回用户账号uuid, 在构建事件时必须使用用该方法做转换
+- `resolve(platform: string, id: string): string`: 传入平台名和用户平台id, 返回用户账号uuid, 在构建事件时必须使用该 `resolve` 方法做转换
 
 ### session对象
 
@@ -59,7 +59,7 @@
 
 该对象在[基础方法](./normal.md#session对象)的基础上还有以下方法:
 
-- `get(platform: string, type: string, id: string): string`: 传入平台名, 聊天窗口类型和会话平台id, 返回会话uuid, 在构建事件时必须使用用该方法做转换
+- `resolve(platform: string, type: string, id: string): string`: 传入平台名, 聊天窗口类型和会话平台id, 返回会话uuid, 在构建事件时必须使用该 `resolve` 方法做转换
 
 ---
 

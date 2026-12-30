@@ -6,7 +6,7 @@ import type { ServiceContext } from "./context";
 /**
  * 服务插件模块: 与 PluginModule 同构, 上下文换成 ServiceContext
  *
- * 模块契约(init / unload / error)与普通插件完全一致, 差异只在拿到什么上下文。
+ * 模块契约(enable / disable / error)与普通插件完全一致, 差异只在拿到什么上下文。
  */
 export type ServiceModule = PluginModule<ServiceContext>;
 

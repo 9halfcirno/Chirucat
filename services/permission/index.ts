@@ -36,7 +36,7 @@ function readAdminSet(ctx: ServiceContext): Set<string> {
  *
  */
 export default {
-	init(ctx: ServiceContext) {
+	enable(ctx: ServiceContext) {
 		ctx.hook.register("before.message.handle", (msg) => {
 			const union = msg.sender.unionId;
 			if (typeof union !== "string" || union.length === 0) return;

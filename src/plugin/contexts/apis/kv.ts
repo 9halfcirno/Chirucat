@@ -1,7 +1,7 @@
 import sqlite from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
-import type { PluginKVAPI } from "../types";
+import type { KVListOptions, PluginKVAPI } from "../types";
 
 /** KVStore.init() 的可选配置 */
 export interface KVInitOptions {
@@ -178,7 +178,7 @@ export class KVStore implements PluginKVAPI {
 	 */
 	list<T = unknown>(
 		prefix = "",
-		options: { limit?: number; offset?: number } = {},
+		options: KVListOptions = {},
 	): [string, T][] {
 		const limit = options.limit ?? -1;
 		const offset = options.offset ?? 0;

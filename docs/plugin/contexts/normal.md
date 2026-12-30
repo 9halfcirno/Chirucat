@@ -19,7 +19,7 @@
   - [Memory存储](#memory对象)
   - [文件系统存储](#fs对象)
     - [只读FS对象](#只读fs对象)
-  - [插件目录访问](#plugin对象)
+  - [插件资源访问](#assets对象)
 - [定时任务](#定时任务)
   - [cron对象](#cron对象)
 - [其他](#其他)
@@ -65,7 +65,7 @@
 
 该对象拥有以下方法:
 
-- `find(platform: string, id: string): string | null`: 通过平台名与用户平台id获取用户对应的框架账号id
+- `get(platform: string, id: string): string | null`: 通过平台名与用户平台id获取用户对应的框架账号id
 - `query(accountId: string): UserPlatformInfo | null`: 通过用户框架id查询对应平台信息
 - `getUnion(accountId: string): string | null`: 通过用户框架id查询对应跨平台id
 
@@ -82,7 +82,7 @@ type UserPlatformInfo = {
 
 该对象用于查询会话的信息
 
-- `find(platform: string, type: SessionType, id: string): string | null`: 通过平台名, 会话类型与会话平台id获取会话对应的框架账号id
+- `get(platform: string, type: SessionType, id: string): string | null`: 通过平台名, 会话类型与会话平台id获取会话对应的框架会话id
 - `query(sessionId: string): { platform: string, type: SessionType,id: string } | null`: 通过会话框架id查询对应平台信息
 
 两方法在查询不到已有信息时会返回null
@@ -107,10 +107,10 @@ type SessionPlatformInfo = {
 | 方法 | 第一参数 | 描述 |
 | --- | --- | --- |
 | `all`| 消息处理函数 | 注册一个全量消息回调, 该回调会在接收到任何消息时触发, 适用于需要处理所有消息的插件。 |
-| `start` | 消息前缀(string) | 注册一个以指定前缀开头的消息回调, 该回调会在接收到以指定前缀开头的消息时触发 |
-| `end` | 消息后缀(string) | 注册一个以指定后缀结尾的消息回调, 该回调会在接收到以指定后缀结尾的消息时触发 |
+| `prefix` | 消息前缀(string) | 注册一个以指定前缀开头的消息回调, 该回调会在接收到以指定前缀开头的消息时触发 |
+| `suffix` | 消息后缀(string) | 注册一个以指定后缀结尾的消息回调, 该回调会在接收到以指定后缀结尾的消息时触发 |
 | `includes` | 消息包含(string) | 注册一个包含指定字符串的消息回调, 该回调会在接收到包含指定字符串的消息时触发 |
-| `full` | 消息完全匹配(string) | 注册一个完全匹配指定字符串的消息回调, 该回调会在接收到完全匹配指定字符串的消息时触发 |
+| `exact` | 消息完全匹配(string) | 注册一个完全匹配指定字符串的消息回调, 该回调会在接收到完全匹配指定字符串的消息时触发 |
 | `regex` | 正则表达式(RegExp) | 注册一个匹配指定正则表达式的消息回调, 如果使用`g`/`y`标识, 请手动重置`lastIndex`, 该回调会在接收到匹配指定正则表达式的消息时触发 |
 | `match` | 消息断言函数(返回boolean) | 注册一个自定义消息匹配回调, 该回调会在接收到任何消息时触发, 并将消息传入回调函数, 回调函数返回true则触发该回调, 返回false则不触发 |
 
@@ -147,7 +147,7 @@ type SessionPlatformInfo = {
 
 ```js
 export default {
-	init(ctx) {
+	enable(ctx) {
 		// 主名 help, 别名 h 与 帮助; 三个名字触发的是同一个回调
 		ctx.command.register(["help", "h", "帮助"], (msg) => msg?.reply("帮助:"));
 	}
@@ -171,7 +171,7 @@ export default {
 
 ```js
 export default {
-	init(ctx) {
+	enable(ctx) {
 		// 验证码、带前导零的编号这类参数不能被转成数字
 		ctx.command.register("code", (msg, args) => {
 			const [code] = args; // "007", 而不是 7
@@ -215,7 +215,7 @@ export default {
 
 ```ts
 export default {
-	init(ctx) {
+	enable(ctx) {
 		// 精确组件id
 		ctx.interaction.on("vote-yes", async (i) => {
 			await i.reply("投好了");
@@ -297,7 +297,7 @@ interface KVInitOptions {
 - 类实例会被剥成普通对象, 原型与方法丢失;
 - `Date` / `Map` / `Set` 原样取回。
 
-**与 `kv` 的分界只看一件事: 重启之后还有人把它写回来吗?** 只有插件代码在 `init` 里注册的(对方不会重来第二次), 用 `memory` —— 进程重启后插件本来就会重新注册一遍; WebUI 手工加的、指令加的那些没人负责补写, 必须用 `kv` 落盘。
+**与 `kv` 的分界只看一件事: 重启之后还有人把它写回来吗?** 只有插件代码在 `enable` 里注册的(对方不会重来第二次), 用 `memory` —— 进程重启后插件本来就会重新注册一遍; WebUI 手工加的、指令加的那些没人负责补写, 必须用 `kv` 落盘。
 
 生命周期: 服务插件的桶活到进程结束, Bot 插件的桶活到该 Bot 实例销毁。停用再启用、扫描重建实体都不清空, 只有插件目录从磁盘上消失时随之丢弃。
 
@@ -334,13 +334,15 @@ interface KVInitOptions {
 
 如果FS API为只读, 则将只能调用以下api: `read`, `list`, `exists`, `stat`
 
-### plugin对象
+### assets对象
 
-以插件代码目录为根的只读文件系统, 供插件读取自带的模板/资源等文件
+指向插件源码的 assets/ 目录的只读 FS，供插件读取自身携带的资源/模板等数据
 
 提供与 `fs` 相同的读取类方法, 为[**只读FS对象**](#只读fs对象)
 
-所有路径均基于插件代码目录
+所有路径均基于插件代码的 assets/ 目录
+
+> 在之前的版本中，框架提供的是 `ctx.plugin` API，其根目录在插件源码目录下，可以直接读取插件源码，但由于其命名不优雅，且无必要读取插件自己的源码，已经被 `ctx.assets` 对象取代
 
 ## 定时任务
 
@@ -381,7 +383,7 @@ interface CronJob {
 
 ```ts
 export default {
-	init(ctx) {
+	enable(ctx) {
 		ctx.cron.schedule("0 */10 * * * *", () => {
 			ctx.logger.log("每 10 分钟执行一次")
 		}, { name: "myPLugin-heartbeat" })
@@ -415,7 +417,7 @@ type CronOptions = {
 - `protect` 默认为 `true`: 当一次执行还没结束、下一次已到点时, 本次会被**跳过**(不排队)。任务执行时间可能超过周期时, 请自行调小周期或显式关闭 `protect`
 - handler 抛出的异常由框架统一记录到日志, **不会中断后续调度**, 也不会让进程崩溃
 - handler 支持返回 Promise, 框架会等它完成(因此 `isBusy()` 与并发保护才有效)
-- 表达式非法、`name` 重复或 Core 已关闭时, `schedule` 直接抛异常, 建议在 `init` 中注册以便失败时被发现
+- 表达式非法、`name` 重复或 Core 已关闭时, `schedule` 直接抛异常, 建议在 `enable` 中注册以便失败时被发现
 - 任务随上下文释放自动停止: 插件卸载 / 初始化失败 / 从注册表移除时, 框架停止本上下文的全部任务, 并最多等待 5 秒让运行中的 handler 收尾(超时只记警告, 不阻断卸载)
 - **不要缓存 `CronJob`**: 上下文释放后句柄失效, 重新启用插件会得到新的任务实例
 - 不要在 handler 里依赖已释放的资源: 卸载期间任务可能仍在跑最后一段, 此时 `ctx.kv` / `ctx.fs` 等已关闭
@@ -449,7 +451,7 @@ await ctx.action(entity, action)
 
 导出:
 
-- `ctx.exports = value`: 发布本插件的导出, 通常在 `init` 中同步设置
+- `ctx.exports = value`: 发布本插件的导出, 通常在 `enable` 中同步设置
 - `ctx.exports`: 读取本插件当前的导出
 
 导入:
@@ -462,7 +464,7 @@ await ctx.action(entity, action)
 
 约定:
 
-- 被导入的插件必须在 manifest 的 `dependencies` 中声明, 框架加载时会先加载依赖, 因此依赖的导出在 `init` 中即可用
+- 被导入的插件必须在 manifest 的 `dependencies` 中声明, 框架加载时会先加载依赖, 因此依赖的导出在 `enable` 中即可用
 - 目标插件没有导出时(未加载/未导出/已卸载) `require` 会抛出 `StateError`, 错误信息会列出当前可导入的插件
 - `require` 每次调用都实时查询, **不要缓存返回值**: 目标插件卸载后其导出即被释放, 缓存下来的只是一份失效引用
 - 导出随上下文生命周期释放: 插件卸载、初始化失败、从注册表移除时都会被释放, 不会残留在框架里
@@ -472,7 +474,7 @@ await ctx.action(entity, action)
 ```ts
 // 被依赖的插件 provider
 export default {
-	init(ctx) {
+	enable(ctx) {
 		ctx.exports = {
 			hello: () => "hi"
 		}
@@ -483,7 +485,7 @@ export default {
 ```ts
 // 依赖方 consumer, manifest: { "dependencies": { "provider": "any" } }
 export default {
-	init(ctx) {
+	enable(ctx) {
 		const provider = ctx.require<{ hello: () => string }>("provider")
 		ctx.logger.log(provider.hello())
 	}
@@ -492,7 +494,7 @@ export default {
 
 ### 适配器逃生舱(escape/adapterEscape/onPlatformEvent)
 
-适配器会发布平台专属的能力与事件(发布侧见[适配器上下文](./adapter.md#逃生舱发布escapexports)), 本上下文提供三个取用入口:
+适配器会发布平台专属的能力与事件(发布侧见[适配器上下文](./adapter.md#逃生舱发布escape)), 本上下文提供三个取用入口:
 
 - `entity.escape<T>()`: 取**事件来源**适配器发布的导出, 未发布时为 `null`。按 `meta.adapter` 定位, 不需要在清单里声明适配器
 - `ctx.adapterEscape<T>(adapterId)`: 手头没有实体时(例如在下面的原生事件回调里)按适配器id取用, 未发布时为 `null`
@@ -508,7 +510,7 @@ export default {
 
 ```ts
 export default {
-	init(ctx) {
+	enable(ctx) {
 		// 订阅原生事件, 顺路反查来源适配器的导出
 		ctx.onPlatformEvent("my-adapter", (event, meta) => {
 			const adapter = ctx.adapterEscape<{ handle(raw: unknown): void }>(meta.adapter)
@@ -530,4 +532,4 @@ export default {
 
 ### dispose方法
 
-该方法会销毁上下文, 仅在unload执行完后由框架主动调用, 你不应调用该方法
+该方法会销毁上下文, 仅在disable执行完后由框架主动调用, 你不应调用该方法

@@ -58,10 +58,9 @@ const core = new Core({ webui: false, statistics: false });
 const manifest: PluginManifest = {
 	id: "check",
 	version: "0.0.0",
-	path: tmp,
 	main: "index.ts",
 };
-const ctx = new ServiceContext(new Service({ manifest, core }), new PluginExports(), new CommandManager({}), new Map());
+const ctx = new ServiceContext(new Service({ manifest, path: tmp, core }), new PluginExports(), new CommandManager({}), new Map());
 
 /* ---------- 1. 形状: 扁平, 没有后门 ---------- */
 
@@ -76,7 +75,7 @@ check(
 /* ---------- 2. 设施未就绪: 调用时明确失败 ---------- */
 
 console.log("\n[设施未就绪]");
-check("Core 未 init 时调用 ctx.user.find 抛 StateError", throwsState(() => ctx.user.find("test", "u1")));
+check("Core 未 init 时调用 ctx.user.get 抛 StateError", throwsState(() => ctx.user.get("test", "u1")));
 check("Core 未 init 时调用 ctx.session.query 抛 StateError", throwsState(() => ctx.session.query("x")));
 check("Core 未 init 时调用 ctx.profile.get 抛 StateError", throwsState(() => ctx.profile.get("x")));
 check("Core 未 init 时 ctx.statistics 为 null", ctx.statistics === null);
@@ -96,10 +95,10 @@ const pm = new UserProfileManager(db);
 pm.init();
 core.profile = pm;
 
-const accountId = ctx.user.get("test", "u1");
+const accountId = ctx.user.resolve("test", "u1");
 check("包装方法可调用", typeof accountId === "string" && accountId.length > 0, String(accountId));
 check("getUnion 可用", typeof ctx.user.getUnion(accountId) === "string");
-check("session.get 可用", typeof ctx.session.get("test", "group", "g1") === "string");
+check("session.resolve 可用", typeof ctx.session.resolve("test", "group", "g1") === "string");
 check("profile.getMany 可用", ctx.profile.getMany([accountId]) instanceof Map);
 check(
 	"管理器生命周期成员不在包装对象上",
@@ -113,7 +112,7 @@ check("ctx.bots / ctx.services 是只读快照入口", typeof ctx.bots.list === 
 
 console.log("\n[Core 释放后]");
 await core.close();
-check("Core.close 后 ctx.user 调用抛 StateError", throwsState(() => ctx.user.find("test", "u2")));
+check("Core.close 后 ctx.user 调用抛 StateError", throwsState(() => ctx.user.get("test", "u2")));
 check("Core.close 后 ctx.statistics 为 null", ctx.statistics === null);
 check("Core.close 后 ctx.webui 为 null", ctx.webui === null);
 

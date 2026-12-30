@@ -163,7 +163,7 @@ async function buildMessageEvent(data: OneBotMessageEvent, ctx: Ob11EventContext
 		sessionId: ctx.resolveSessionId(sessionType, String(rawSessionId)),
 		sessionName: data.group_name as string || "",
 		text,
-		richContent: blocks,
+		blocks: blocks,
 		mentionedSelf,
 		// OneBot 用消息 id 作为引用凭证: 回复时把该 id 放进 reply 段即可
 		quoteToken: messageId,
@@ -193,7 +193,7 @@ async function buildMessageEvent(data: OneBotMessageEvent, ctx: Ob11EventContext
 			let quote: MessageCreateEvent["quote"] = {
 				messageId: String(quoted.message_id),
 				text: Array.isArray(quoted.message) ? blocksToText(segmentsToParsed(quoted.message, ctx.codec).blocks) : quoted.message,
-				richContent: Array.isArray(quoted.message) ? segmentsToParsed(quoted.message, ctx.codec).blocks : [{ type: "text", text: quoted.message }],
+				blocks: Array.isArray(quoted.message) ? segmentsToParsed(quoted.message, ctx.codec).blocks : [{ type: "text", text: quoted.message }],
 				senderId: ctx.codec.resolveUserId(String(quoted.sender.user_id ?? senderPlatformId)),
 				senderName: quoted.sender.card ?? quoted.sender.nickname ?? senderName,
 			}

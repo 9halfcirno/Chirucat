@@ -7,7 +7,7 @@
 - `manifest.json`: 插件的清单文件，包含插件的名称、版本、作者等信息。
 
 - 任意js/ts/jsx/tsx文件: 
-  - 入口文件: 即manifest.json中`main`字段指定的文件, 该文件必须导出一个对象, 对象中必须包含`init(ctx)`方法, 可选包含`unload(ctx)`, `error(ctx)`方法
+  - 入口文件: 即manifest.json中`main`字段指定的文件, 该文件必须导出一个对象, 对象中必须包含`enable(ctx)`方法, 可选包含`disable(ctx)`, `error(err, ctx)`方法
   - 其他文件: 插件可以包含任意文件/目录, 这些文件可以被入口文件或其他文件导入使用
 
 可选包含以下文件: (缺失不会使插件加载失败，但部分可能影响功能)
@@ -17,6 +17,8 @@
 - `README.md`: 插件说明文件，用于向用户介绍插件的功能及如何使用该插件
 
 - `icon.png`: 插件在 webui 中显示的图标，支持常用图片格式(包括svg和gif)和`favicon`别名
+
+- `assets/`目录: 插件资源目录，会被 `ctx.assets` 对象挂载一个只读 FS
 
 ## 清单文件
 
@@ -38,13 +40,13 @@
 
 入口文件必须默认导出一个对象, 称为**插件模块**
 
-插件模块必须包含`init(ctx)`方法, 该方法在插件被启用时调用, 用于初始化插件
+插件模块必须包含`enable(ctx)`方法, 该方法在插件被启用时调用, 用于初始化插件
 
 插件模块也支持可选的以下方法:
 
-- `unload(ctx)`: 当插件被卸载时调用, 用于清理插件资源
+- `disable(ctx)`: 当插件被停用(禁用/卸载)时调用, 用于清理插件资源
 
-- `error(e)`: 当插件在运行时发生错误时调用, 用于处理插件错误
+- `error(err, ctx)`: 当 `enable` 或 `disable` 抛出异常时调用, 用于清理插件在半途遗留的模块级副作用(不是运行期任意错误的兜底钩子)。`ctx` 为本次生命周期使用的上下文, 调用时框架尚未执行 `dispose()`, 返回后上下文即被释放, 因此不要在其中再注册新的回调或指令
 
 上面三个方法均可以为异步函数
 
@@ -68,6 +70,7 @@
 	"name": "Example Plugin",
 	"author": "Someone",
 	"main": "index.js",
+	"description": "这是简介",
 	"config": "config.json",
 	"dependencies": {
 		"other": "any"
@@ -78,14 +81,14 @@
 **入口文件 (`index.js`)**
 ```javascript
 export default {
-	init(ctx) {
+	enable(ctx) {
 		// 初始化插件
 	},
-	unload(ctx) {
+	disable(ctx) {
 		// 清理插件资源
 	},
-	error(e) {
-		// 处理插件错误
+	error(err, ctx) {
+		// 处理 enable/disable 抛出的错误(此时 ctx 尚未 dispose)
 	}
 };
 ```

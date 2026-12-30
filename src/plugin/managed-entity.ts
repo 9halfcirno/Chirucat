@@ -77,7 +77,7 @@ export class ManagedEntity<
 	}
 
 	/**
-	 * 启动实体, 执行 module.init
+	 * 启动实体, 执行 module.enable
 	 *
 	 * 成功进入 enabled; 失败时只做资源清理(调用 error 钩子并释放上下文),
 	 * 终态留给调用方 —— 宿主会把实体恢复到加载前的关态,
@@ -89,23 +89,25 @@ export class ManagedEntity<
 		// loading 是合法入态: 宿主已前置, 直接进入
 		if (this.status === "unloading") throw new StateError(`${this.label} ${this.id} 正在切换状态, 请稍后再试`)
 		if (!this.module) throw new Error(`${this.label} ${this.id} 模块未加载`);
-		if (ctx === undefined && this.context === null) {
+		const context = ctx ?? this.context;
+		if (context === null) {
 			throw new Error(`${this.label} ${this.id} 无运行上下文`)
 		}
-		if (ctx) this.context = ctx;
+		this.context = context;
 		if (this.status !== "loading") this.status = "loading";
 		try {
-			await this.module.init(this.context!);
+			await this.module.enable(context);
 			this.status = "enabled";
 		} catch (e) {
 			// 让插件尝试清理初始化到一半的资源(error 钩子相当于插件自己的 try/catch)
+			// 注意 error 在 dispose 之前调用, 传出的 context 此刻仍可用
 			try {
-				await this.module.error?.(e);
+				await this.module.error?.(e, context);
 			} catch (hookError) {
-				// 这里报的是 error 钩子自己的失败原因, 不是最初那个 init 错误
+				// 这里报的是 error 钩子自己的失败原因, 不是最初那个 enable 错误
 				this.logger.error(`${this.label}载入时错误清理失败`, hookError)
 			}
-			await this.context?.dispose();
+			await context.dispose();
 			this.context = null; // 上下文已释放, 断开引用避免后续误用
 			throw e; // 终态由调用方恢复: 加载失败对外就是"没开起来", 不留第三种状态
 		}
@@ -120,14 +122,14 @@ export class ManagedEntity<
 		if (this.status === "loading" || this.status === "unloading") throw new StateError(`${this.label} ${this.id} 正在切换状态, 请稍后再试`)
 
 		this.status = "unloading";
+		const ctx = this.context;
 		try {
-			// context 缺失说明从未成功启用(init 失败时已由 error 钩子清理过), 跳过 unload
-			const ctx = this.context;
-			if (this.module?.unload && ctx) await this.module.unload(ctx);
+			// context 缺失说明从未成功启用(enable 失败时已由 error 钩子清理过), 跳过 disable
+			if (this.module?.disable && ctx) await this.module.disable(ctx);
 		} catch (e) {
-			// unload 失败也让插件尝试清理
+			// disable 失败也让插件尝试清理(error 在 dispose 之前调用, ctx 此刻仍可用)
 			try {
-				await this.module?.error?.(e);
+				if (ctx) await this.module?.error?.(e, ctx);
 			} catch (hookError) {
 				this.logger.error(`${this.label}卸载时错误清理失败`, hookError)
 			}

@@ -211,7 +211,7 @@ const handleMessageSend: DiscordActionHandler<"message.send"> = async (action, _
 				action.message as SendableBlock[],
 				{
 					// 发送侧只消费 resolvePlatformId; resolveUserId 仅为满足完整签名
-					resolveUserId: (platformId) => deps.ctx.user.get(PLATFORM, platformId),
+					resolveUserId: (platformId) => deps.ctx.user.resolve(PLATFORM, platformId),
 					resolvePlatformId: (userId) => {
 						const info = deps.ctx.user.query(userId);
 						return info?.platform === PLATFORM ? info.id : null;
@@ -341,7 +341,7 @@ const handleMessageUpdate: DiscordActionHandler<"message.update"> = async (actio
 		const rendered = renderBlocks(
 			action.message as SendableBlock[],
 			{
-				resolveUserId: (platformId) => deps.ctx.user.get(PLATFORM, platformId),
+				resolveUserId: (platformId) => deps.ctx.user.resolve(PLATFORM, platformId),
 				resolvePlatformId: (userId) => {
 					const info = deps.ctx.user.query(userId);
 					return info?.platform === PLATFORM ? info.id : null;
@@ -521,7 +521,7 @@ const handleMemberList: DiscordActionHandler<"member.list"> = async (action, _ex
 			const username = typeof user.username === "string" ? user.username.trim() : "";
 			const name = nick || globalName || username;
 
-			const member: Member = { id: deps.ctx.user.get(PLATFORM, platformId) };
+			const member: Member = { id: deps.ctx.user.resolve(PLATFORM, platformId) };
 			if (name) member.name = name;
 			members.push(member);
 			lastId = platformId;

@@ -3,7 +3,7 @@
  *
  * 覆盖:
  * - EntityFactory 对四类通知事件创建 Notice, 未建模事件仍返回 null
- * - Notice 挂载 session 视图(unionId 在设施缺失时为 null)
+ * - Notice 挂载 session 视图(unionId 取自 core 设施)
  * - 构造守卫拒绝非通知类事件
  * - NoticeAPI(on/all) 的匹配器行为(类型层收窄在编译期, 这里钉住运行期)
  *
@@ -34,8 +34,14 @@ function check(name: string, ok: boolean, detail = ""): void {
 	}
 }
 
-/** 最小 Bot 替身: Notice 只经可选链摸 core.session, 空对象即可短路 */
-const bot = { id: "probe-bot", core: {} } as never;
+/** 最小 Bot 替身: Notice 构造时会读取 core.session.unionOf 与 core.user.getUnion */
+const bot = {
+	id: "probe-bot",
+	core: {
+		session: { unionOf: () => "union-session" },
+		user: { getUnion: () => "union-user" },
+	},
+} as never;
 
 const meta: BotEventMeta = { adapter: "qq-adapter", bot: "probe-bot" };
 
@@ -107,13 +113,13 @@ console.log("实体形状");
 	check("event 原样挂载且类型收窄", notice.event.type === "member.remove" && notice.event.reason === "kick");
 	check("session.id 取自事件", notice.session.id === "s:group:G1");
 	check("session.type 取自事件", notice.session.type === "group");
-	check("设施缺失时 unionId 为 null", notice.session.unionId === null);
+	check("session.unionId 取自设施", notice.session.unionId === "union-session");
 	check("time/platform 透传", notice.time === event.time && notice.platform === "qq");
 
 	// 成员视图: 形状与 Message.sender 一致, unionId 反查由实体完成
 	check("user 为被通知的成员", notice.user?.id === "u:member-1", JSON.stringify(notice.user));
 	check("user.name 取自事件", notice.user?.name === "小妖精");
-	check("user.unionId 设施缺失时为 null", notice.user?.unionId === null);
+	check("user.unionId 取自设施", notice.user?.unionId === "union-user");
 	check("operator 为操作者", notice.operator?.id === "u:op-1" && notice.operator?.name === "群主", JSON.stringify(notice.operator));
 
 	// session 类通知: 没有"被通知的成员", user 必须为 null 而不是编造

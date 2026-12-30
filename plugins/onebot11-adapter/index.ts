@@ -62,7 +62,7 @@ class Ob11Adapter {
 
 		// 平台标识双向转换: 收要向框架登记账号, 发要还原成平台 id
 		this.codec = {
-			resolveUserId: (platformId) => ctx.user.get(PLATFORM, platformId),
+			resolveUserId: (platformId) => ctx.user.resolve(PLATFORM, platformId),
 			resolvePlatformId: (userId) => {
 				const info = ctx.user.query(userId);
 				return info?.platform === PLATFORM ? info.id : null;
@@ -137,7 +137,7 @@ class Ob11Adapter {
 	private async handleEvent(event: OneBotEvent): Promise<void> {
 		const built = await buildOb11Event(event, {
 			codec: this.codec,
-			resolveSessionId: (type, platformId) => this.ctx.session.get(PLATFORM, type, platformId),
+			resolveSessionId: (type, platformId) => this.ctx.session.resolve(PLATFORM, type, platformId),
 			identities: this.identities,
 			selfId: this.connection.selfPlatformId,
 			options: {
@@ -162,16 +162,16 @@ class Ob11Adapter {
 	}
 }
 
-/** 当前活动的适配器实例; 插件模块是单例, init/unload 成对调用 */
+/** 当前活动的适配器实例; 插件模块是单例, enable/disable 成对调用 */
 let adapter: Ob11Adapter | null = null;
 
 export default {
-	init(ctx: AdapterContext) {
+	enable(ctx: AdapterContext) {
 		adapter = new Ob11Adapter(ctx);
 
 		// 逃生舱: 发布适配器私有能力面(未建模事件的原始流在 handleEvent 转发)。
 		// 未连接时 callApi 由连接层自身报错, 这里不另造状态判断。
-		ctx.exports = {
+		ctx.escape = {
 			/** 原始调用通道: 任意 OneBot11 动作, 走连接层的 echo 配对与超时 */
 			callApi: <T = any>(action: string, params: Record<string, unknown>): Promise<T> =>
 				adapter!.connection.callApi<T>(action, params),
@@ -184,7 +184,7 @@ export default {
 		adapter.start();
 	},
 
-	unload() {
+	disable() {
 		adapter?.stop();
 		adapter = null;
 	},

@@ -27,11 +27,11 @@
   - [kv对象](#kv对象)
   - [memory对象](#memory对象)
   - [fs对象](#fs对象)
-  - [plugin对象](#plugin对象)
+  - [assets对象](#assets对象)
 - [其他](#其他)
   - [logger对象](#logger对象)
   - [config对象](#config对象)
-  - [path对象](#path对象)
+  - [paths对象](#paths对象)
   - [插件间导入导出](#插件间导入导出exportsrequire)
   - [适配器逃生舱](#适配器逃生舱adapterescapeonplatformevent)
 - [不提供的能力](#不提供的能力)
@@ -68,7 +68,7 @@
 
 ```js
 export default {
-	init(ctx) {
+	enable(ctx) {
 		const user = ctx.user;          // 存下来没问题, 不需要 getter
 		ctx.command.register("whoami", (msg) => msg.reply(user.query(msg.sender.id)?.id ?? "?"));
 	}
@@ -132,17 +132,17 @@ type ServiceInfo = {
 
 用户标识与跨平台关系的视图
 
-- `find(platform: string, id: string): string | null`: 纯查询, 平台账号 -> 账号 uuid; 不存在时为 `null`
-- `get(platform: string, id: string): string`: 取或建, 平台账号 -> 账号 uuid(会写入账号记录)
+- `get(platform: string, id: string): string | null`: 纯查询, 平台账号 -> 账号 uuid; 不存在时为 `null`
+- `resolve(platform: string, id: string): string`: 取或建, 平台账号 -> 账号 uuid(会写入账号记录)
 - `has(platform: string, id: string): boolean`: 该平台账号是否已存在
 - `query(accountId: string): UserPlatformInfo | null`: 账号 uuid -> 平台信息
 - `queryMany(accountIds: string[]): Map<string, UserPlatformInfo>`: 批量反查平台信息
 - `getUnion(accountId: string): string | null`: 账号 uuid -> 跨平台 id
 - `getLast(accountId: string): string | null`: 账号上一次所在的跨平台 id
-- `bind(internalId: string, accountUuid: string): boolean`: 把账号并入指定跨平台 id
-- `unbind(internalId: string, accountUuid: string): boolean`: 把账号移出当前跨平台 id, 独立成组
+- `bind(unionId: string, accountUuid: string): boolean`: 把账号并入指定跨平台 id
+- `unbind(unionId: string, accountUuid: string): boolean`: 把账号移出当前跨平台 id, 独立成组
 - `restore(accountId: string): string | null`: 回到上一个跨平台 id
-- `listMembers(internalId: string): UnionMember[]`: 某跨平台 id 下的全部账号
+- `listMembers(unionId: string): UnionMember[]`: 某跨平台 id 下的全部账号
 - `list(query: UserListQuery): { items: UserListItem[]; total: number }`: 分页查询账号列表
 - `overview(): UserOverview`: 账号与跨平台 id 的规模概览
 
@@ -158,20 +158,21 @@ type UnionMember = UserPlatformInfo & {
 
 `UserListQuery` / `UserListItem` / `UserOverview` 的形状见 `src/internal/user-manager.ts`。
 
-约定: **落账由适配器负责**。适配器收到平台事件时写入账号与会话记录, 服务插件通常只用查询类方法; 需要"取或建"时才用 `get`。
+约定: **落账由适配器负责**。适配器收到平台事件时写入账号与会话记录, 服务插件通常只用查询类方法; 需要"取或建"时才用 `resolve`。
 
 ### session对象
 
 会话标识的视图
 
-- `get(platform: string, type: SessionType, id: string): string`: 取或建, 平台会话 -> 会话 uuid
+- `get(platform: string, type: SessionType, id: string): string | null`: 纯查询, 平台会话 -> 会话 uuid; 不存在时为 `null`
+- `resolve(platform: string, type: SessionType, id: string): string`: 取或建, 平台会话 -> 会话 uuid
 - `find(platform: string, type: SessionType, id: string): string | null`: 纯查询, 不存在时为 `null`
 - `has(platform: string, type: SessionType, id: string): boolean`: 该平台会话是否已存在
 - `query(sessionId: string): SessionPlatformInfo | null`: 会话 uuid -> 平台信息
 - `queryMany(ids: string[]): Map<string, SessionPlatformInfo>`: 批量反查平台信息
 - `getUnion(sessionId: string): string | null`: 取会话所属逻辑组; 无记录时会分配一个默认组(写入)
 - `unionOf(sessionId: string): string | null`: 纯查询逻辑组, 不写入; 无记录时为 `null`
-- `listMembers(internalId: string): SessionLinkMember[]`: 列出逻辑组下的全部会话(跨适配器/平台)
+- `listMembers(unionId: string): SessionLinkMember[]`: 列出逻辑组下的全部会话(跨适配器/平台)
 
 ```ts
 type SessionType = "private" | "group" | "channel"
@@ -240,7 +241,7 @@ WebUI 注册入口; **未启用 WebUI 时为 `null`**。运行期可以注册**�
 
 ```js
 export default {
-	init(ctx) {
+	enable(ctx) {
 		// 端点落在本插件的命名空间里: POST /service/<插件id>/api/filter_list
 		ctx.webui?.register({
 			path: "filter_list",   // 相对 /service/<插件id>/api 的单段路径
@@ -301,7 +302,7 @@ export default {
 - `path`、页面 `id`、菜单 `id` 都必须是**单段**(字母/数字/下划线/连字符); 资源路径必须是**相对 `public/` 的路径**(不能以 `/` 开头, 不能含 `..`) —— 穿越出自己命名空间的写法在注册时就被拒绝;
 - `auth` 缺省 `true`, 鉴权与核心 API 走同一套(密码 / 本机免密 / Cookie), 未登录返回 401;
 - `handler` 只拿到**已解析的 JSON 请求体**, 返回值按普通 JSON API 的规则写出(`undefined` → 204, `string` → 原样发送, 其余 → JSON); 抛出 `{ err: string, code: number }` 可定制错误响应, `details` 会原样透传;
-- 注册返回的注销函数由上下文代管, 插件**不必**自己在 `unload` 里注销; 释放后端点返回 503(服务未启用)而不是 404, **页面则从导航里消失**(前端按清单对账, 已经打开的 Bot 窗口也会当场去掉那一项);
+- 注册返回的注销函数由上下文代管, 插件**不必**自己在 `disable` 里注销; 释放后端点返回 503(服务未启用)而不是 404, **页面则从导航里消失**(前端按清单对账, 已经打开的 Bot 窗口也会当场去掉那一项);
 - 同一个 `(插件, 作用域, 页面 id)` 重复注册只换条目 —— 服务停用后重新启用是正常路径, 旧注销不会顶掉新注册;
 - WebUI 未启用时 `ctx.webui` 为 `null`, 用 `?.` 跳过即可 —— 服务本身仍应照常工作。
 
@@ -347,7 +348,7 @@ services/filter/public/page.js  -> 访问: /service/chirucat-filter/public/page.
 
 ```js
 export default {
-	init(ctx) {
+	enable(ctx) {
 		// 例: 一个简易的"冷却" —— 同一会话 10 秒内的消息一律不处理
 		const last = new Map();
 		ctx.hook.register("before.message.handle", (msg) => {
@@ -384,14 +385,14 @@ export default {
 - **取消是显式意图**: 只有明确返回 `{ cancel: true }` 才取消; 返回 `undefined` 或其他值一律放行;
 - **顺序执行**: 同一 hook 的处理器按注册顺序调用; 前一个取消后, 后面的处理器**不会再被调用**;
 - **错误隔离**: 处理器抛错时按放行处理并记录日志 —— 不能让一个出错的埋点使主流程无声中断;
-- 处理器随上下文释放自动注销(卸载、初始化失败都会触发), 不必自己在 `unload` 里注销;
+- 处理器随上下文释放自动注销(卸载、初始化失败都会触发), 不必自己在 `disable` 里注销;
 
 ### 两类钩子: before 与 after
 
 钩子按埋点位置分两类, 这不是命名习惯, 而是**类型上的区分**(`BeforeHooks` / `AfterHooks`):
 
 - **before 类**: 事情还没发生, 可以拦住。处理器返回 `{ cancel: true }` 生效;
-- **after 类**: 事情已经发生。处理器签名为 `HookNotice` —— 返回值是 `void`, 所以
+- **after 类**: 事情已经发生。处理器签名为 `AfterHookHandler` —— 返回值是 `void`, 所以
   **类型上就写不出** `{ cancel: true }`。即使绕过类型写了, 运行时也会忽略;
 
 **after 类全部处理器都会被调用**是有意为之: 否则“能不能收到通知”会取决于注册顺序,
@@ -423,7 +424,7 @@ ctx.hook.register("after.action.send", ({ action, adapter, response }) => {
 
 ```js
 export default {
-	init(ctx) {
+	enable(ctx) {
 		// 只放行消息事件, 其他事件一律拦住
 		ctx.event.filter((event, bot) => event.type === "message.create");
 
@@ -461,7 +462,7 @@ export default {
 
 ### memory对象
 
-跨重载的内存暂存 —— 服务插件最常用它: 别的服务/插件通过 `ctx.service.<id>` 注册进来的数据只会注册一次, 而本服务随时可能被停用再启用(模块被重建, 见[无缓存重载](../loader.md)), 重新启用后没人会再注册一遍。把那份数据同时写进 `ctx.memory`, `init` 时先读回来重建索引就行。
+跨重载的内存暂存 —— 服务插件最常用它: 别的服务/插件通过 `ctx.service.<id>` 注册进来的数据只会注册一次, 而本服务随时可能被停用再启用(模块被重建, 见[无缓存重载](../loader.md)), 重新启用后没人会再注册一遍。把那份数据同时写进 `ctx.memory`, `enable` 时先读回来重建索引就行。
 
 方法、值规则(副本语义、拒绝函数与循环引用)与生命周期见[普通上下文的 `memory` 对象](./normal.md#memory对象); 服务插件的桶活到进程结束。
 
@@ -472,7 +473,7 @@ export default {
 ```ts
 // help 服务: 别的插件 ctx.service.help?.set("/hello", "Hello World!") 一次就完事
 export default {
-	init(ctx: ServiceContext) {
+	enable(ctx: ServiceContext) {
 		// 上一轮注册进来的词条还在桶里, 重建索引即可, 不必等对方再注册一遍
 		const replies = new Map<string, string>(ctx.memory.entries() as [string, string][]);
 
@@ -491,9 +492,9 @@ export default {
 
 插件数据目录(可读写)的文件读写。方法见[普通上下文的 `fs` 对象](./normal.md#fs对象)。
 
-### plugin对象
+### assets对象
 
-插件代码目录的只读文件系统, 供读取自带的模板/资源。方法见[普通上下文的 `plugin` 对象](./normal.md#plugin对象)。
+插件源码 `assets/` 目录的只读文件系统, 供读取自带的模板/资源。方法见[普通上下文的 `assets` 对象](./normal.md#assets对象)。
 
 
 ## 定时任务
@@ -514,12 +515,12 @@ export default {
 
 与普通插件唯一的差别是配置值是**全局**的: 写在 `configs/services/<插件id>.json`, 不按 Bot 隔离(普通插件写在各自 Bot 目录下)。
 
-### path对象
+### paths对象
 
 插件相关路径
 
-- `path.plugin`: 插件代码根目录
-- `path.data`: 插件数据根目录, 即 `data/services/<插件id>/`(`fs` 与 `kv` 的根)
+- `paths.plugin`: 插件代码根目录
+- `paths.data`: 插件数据根目录, 即 `data/services/<插件id>/`(`fs` 与 `kv` 的根)
 
 ### 插件间导入导出(exports/require)
 
@@ -547,7 +548,7 @@ export default {
 ```js
 // 服务插件 a
 export default {
-	init(ctx) {
+	enable(ctx) {
 		ctx.provide("hello", {
 			world: () => `Hello world!`
 		})
@@ -577,7 +578,7 @@ ctx.logger.log(hello?.world());
 ```ts
 // 服务插件: 收到某适配器在任何 Bot 上的原生事件, 反查该 Bot 的导出做处理
 export default {
-	init(ctx) {
+	enable(ctx) {
 		ctx.onPlatformEvent("my-adapter", (event, meta) => {
 			const adapter = ctx.adapterEscape<{ handle(raw: unknown): void }>(meta.bot, meta.adapter);
 			adapter?.handle(event);
@@ -619,4 +620,4 @@ export default {
 
 ### dispose方法
 
-该方法会销毁上下文, 仅在 `unload` 执行完后由框架主动调用, 你不应调用该方法。
+该方法会销毁上下文, 仅在 `disable` 执行完后由框架主动调用, 你不应调用该方法。

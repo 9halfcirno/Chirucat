@@ -87,7 +87,7 @@ async function runSuite(label: string, make: EntityFactory): Promise<boolean[]> 
 	};
 
 	/* 初始态与幂等 */
-	const e1 = make({ init: async () => {} });
+	const e1 = make({ enable: async () => {} });
 	record("初始状态是 registered", e1.status === "registered");
 	await e1.disable();
 	record("registered 时 disable 幂等", e1.status === "registered");
@@ -96,13 +96,13 @@ async function runSuite(label: string, make: EntityFactory): Promise<boolean[]> 
 	const noModule = make(null);
 	record("模块未加载时 enable 抛错",
 		await rejects(() => noModule.enable(makeCtx().ctx), "模块未加载"));
-	const noCtx = make({ init: async () => {} });
+	const noCtx = make({ enable: async () => {} });
 	record("无运行上下文时 enable 抛错",
 		await rejects(() => noCtx.enable(), "无运行上下文"));
 
 	/* 成功启用与幂等 */
 	let initCalls = 0;
-	const e2 = make({ init: async () => { initCalls++; } });
+	const e2 = make({ enable: async () => { initCalls++; } });
 	const c2 = makeCtx();
 	await e2.enable(c2.ctx);
 	record("成功启用后进入 enabled", e2.status === "enabled");
@@ -118,24 +118,27 @@ async function runSuite(label: string, make: EntityFactory): Promise<boolean[]> 
 	/* init 失败: 清理 + 异常透传 + 终态留给宿主 */
 	const initErr = new Error("init boom");
 	let errorSeen: unknown = null;
+	let errorCtx: unknown = null;
+	let errorCtxDisposedAtCall = -1;
 	const e3 = make({
-		init: async () => { throw initErr; },
-		error: async (e: unknown) => { errorSeen = e; },
+		enable: async () => { throw initErr; },
+		error: async (e: unknown, ctx: unknown) => { errorSeen = e; errorCtx = ctx; errorCtxDisposedAtCall = c3.state.disposed; },
 	});
 	const c3 = makeCtx();
 	record("init 抛错时异常透传", await rejects(() => e3.enable(c3.ctx), "init boom"));
 	record("error 钩子收到原始错误", errorSeen === initErr);
+	record("enable 失败时 error 收到同一上下文且尚未 dispose", errorCtx === c3.ctx && errorCtxDisposedAtCall === 0);
 	record("失败时释放上下文并置空", c3.state.disposed === 1 && e3.context === null);
 	record("失败终态留给调用方(仍是 loading)", e3.status === "loading");
 	e3.status = "registered";
 	let retried = 0;
-	e3.module = { init: async () => { retried++; } };
+	e3.module = { enable: async () => { retried++; } };
 	await e3.enable(makeCtx().ctx);
 	record("宿主恢复关态后可重新启用", e3.status === "enabled" && retried === 1);
 
 	/* 卸载 */
 	let unloadCalls = 0;
-	const e4 = make({ init: async () => {}, unload: async () => { unloadCalls++; } });
+	const e4 = make({ enable: async () => {}, disable: async () => { unloadCalls++; } });
 	const c4 = makeCtx();
 	await e4.enable(c4.ctx);
 	e4.config = { fake: true };
@@ -149,7 +152,7 @@ async function runSuite(label: string, make: EntityFactory): Promise<boolean[]> 
 	await e4.disable();
 	record("disable 幂等", unloadCalls === 1);
 
-	const e5 = make({ init: async () => {}, unload: async () => {} });
+	const e5 = make({ enable: async () => {}, disable: async () => {} });
 	await e5.enable(makeCtx().ctx);
 	await e5.disable(true);
 	record("disable(true) 销毁模块", e5.module === null);
@@ -157,20 +160,23 @@ async function runSuite(label: string, make: EntityFactory): Promise<boolean[]> 
 	/* unload 抛错: 仍要清理干净 */
 	const unloadErr = new Error("unload boom");
 	let unloadErrorSeen: unknown = null;
+	let unloadErrorCtx: unknown = null;
+	let unloadErrorCtxDisposedAtCall = -1;
 	const e6 = make({
-		init: async () => {},
-		unload: async () => { throw unloadErr; },
-		error: async (e: unknown) => { unloadErrorSeen = e; },
+		enable: async () => {},
+		disable: async () => { throw unloadErr; },
+		error: async (e: unknown, ctx: unknown) => { unloadErrorSeen = e; unloadErrorCtx = ctx; unloadErrorCtxDisposedAtCall = c6.state.disposed; },
 	});
 	const c6 = makeCtx();
 	await e6.enable(c6.ctx);
 	await e6.disable();
 	record("unload 抛错仍走 error 钩子", unloadErrorSeen === unloadErr);
+	record("disable 失败时 error 收到同一上下文且尚未 dispose", unloadErrorCtx === c6.ctx && unloadErrorCtxDisposedAtCall === 0);
 	record("unload 抛错仍完成清理与状态收敛",
 		c6.state.disposed === 1 && e6.context === null && e6.status === "disabled");
 
 	/* 切换中状态 */
-	const e7 = make({ init: async () => {} });
+	const e7 = make({ enable: async () => {} });
 	e7.status = "loading";
 	record("loading 期间 disable 被拒", await rejects(() => e7.disable(), "正在切换状态"));
 

@@ -67,7 +67,7 @@ class DiscordAdapter {
 
 		// 平台标识双向转换: 收要向框架登记账号, 发要还原成平台 id
 		const codec: DiscordCodecDeps = {
-			resolveUserId: (platformId) => ctx.user.get(PLATFORM, platformId),
+			resolveUserId: (platformId) => ctx.user.resolve(PLATFORM, platformId),
 			resolvePlatformId: (userId) => {
 				const info = ctx.user.query(userId);
 				return info?.platform === PLATFORM ? info.id : null;
@@ -87,7 +87,7 @@ class DiscordAdapter {
 			onDispatch: (type, data) => void this.handleDispatch(type, data),
 			onReady: (selfId) => {
 				// Bot 自身的框架账号在 READY 时就落地, 不用等第一条消息
-				ctx.user.get(PLATFORM, selfId);
+				ctx.user.resolve(PLATFORM, selfId);
 			}
 		});
 
@@ -104,7 +104,7 @@ class DiscordAdapter {
 		// 事件构建的依赖(纯转换 + 缓存读取, 每次派发时组装)
 		this.eventDeps = {
 			codec,
-			resolveSessionId: (type, platformId) => ctx.session.get(PLATFORM, type, platformId),
+			resolveSessionId: (type, platformId) => ctx.session.resolve(PLATFORM, type, platformId),
 			selfId: this.gateway.selfPlatformId,
 			sessionName: (guildId, channelId) => this.cache.sessionName(guildId, channelId),
 			guildName: (guildId) => this.cache.guildName(guildId),
@@ -258,15 +258,15 @@ function readIntents(ctx: AdapterContext): number {
 	return intents;
 }
 
-/** 当前活动的适配器实例; 插件模块是单例, init/unload 成对调用 */
+/** 当前活动的适配器实例; 插件模块是单例, enable/disable 成对调用 */
 let adapter: DiscordAdapter | null = null;
 
 export default {
-	init(ctx: AdapterContext) {
+	enable(ctx: AdapterContext) {
 		adapter = new DiscordAdapter(ctx);
 
 		// 逃生舱: 发布适配器私有能力面(未建模事件的原始流在 handleDispatch 转发)
-		ctx.exports = {
+		ctx.escape = {
 			/** 原始调用通道: 任意 Discord REST 端点, 走统一的鉴权与 429 处理 */
 			request: <T = any>(method: string, path: string, options?: { json?: Record<string, unknown>; form?: import("undici").FormData; timeoutMs?: number }) =>
 				adapter!.rest.request<T>(method, path, options),
@@ -279,7 +279,7 @@ export default {
 		adapter.start();
 	},
 
-	unload() {
+	disable() {
 		adapter?.stop();
 		adapter = null;
 	},

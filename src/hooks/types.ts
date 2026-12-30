@@ -62,29 +62,29 @@ export type HookActionResult = HookActionContext & {
  */
 export type BeforeHooks = {
 	/** 核心初始化之前, 传入未init的Core */
-	"before.core.init": HookCallback<Core>;
+	"before.core.init": BeforeHookHandler<Core>;
 	/** Bot初始化之前, 传入未start的Bot */
-	"before.bot.enable": HookCallback<Bot>;
+	"before.bot.enable": BeforeHookHandler<Bot>;
 	/** Plugin初始化之前, 传入未enable的Plugin */
-	"before.plugin.enable": HookCallback<Plugin>;
+	"before.plugin.enable": BeforeHookHandler<Plugin>;
 	/** Service初始化之前, 传入未enable的Service */
-	"before.service.enable": HookCallback<Service>;
+	"before.service.enable": BeforeHookHandler<Service>;
 
 	/** 消息处理之前, 传入已构造的Message对象 */
-	"before.message.handle": HookCallback<Message>;
+	"before.message.handle": BeforeHookHandler<Message>;
 	/** 交互(按钮点击)处理之前, 传入已构造的Interaction对象 */
-	"before.interaction.handle": HookCallback<Interaction>;
+	"before.interaction.handle": BeforeHookHandler<Interaction>;
 	/** 指令处理之前, 传入命中的指令执行上下文 */
-	"before.command.handle": HookCallback<HookCommandContext>;
+	"before.command.handle": BeforeHookHandler<HookCommandContext>;
 
 	/** Action 转发给适配器之前 */
-	"before.action.send": HookCallback<HookActionContext>;
+	"before.action.send": BeforeHookHandler<HookActionContext>;
 };
 
 /**
  * after 类钩子: 埋点在事情**已经发生之后**, 只通知
  *
- * 这一组用 `HookNotice` 而不是 `HookCallback`: 没有返回值, 因此**类型上**就写不出
+ * 这一组用 `AfterHookHandler` 而不是 `BeforeHookHandler`: 没有返回值, 因此**类型上**就写不出
  * `{ cancel: true }` —— 事情已经发生了, 取消没有意义, 让作者能写出来再默默忽略比
  * 直接不允许更坏。框架用 `notify` 分发: 全部 handler 都会被调用, 不短路。
  *
@@ -102,13 +102,13 @@ export type BeforeHooks = {
  */
 export type AfterHooks = {
 	/** Action 完成后 (适配器已返回响应) */
-	"after.action.send": HookNotice<HookActionResult>;
+	"after.action.send": AfterHookHandler<HookActionResult>;
 };
 
 /** 全部 hook 名: 两张表分开定义, 但注册时用同一个名字空间 */
 export type Hooks = BeforeHooks & AfterHooks;
 
-export type HookCallback<T> = (data: T) => void | HookBeforeResult;
+export type BeforeHookHandler<T> = (data: T) => void | HookBeforeResult;
 
 /**
  * after 类钩子的处理器: 只通知, 无返回值
@@ -116,7 +116,7 @@ export type HookCallback<T> = (data: T) => void | HookBeforeResult;
  * 允许返回 Promise 是为了同时接受 async 函数; 它的拒绝会被框架记成日志,
  * 不会拖垮主流程(参见 HookBus.notify)。
  */
-export type HookNotice<T> = (data: T) => void | Promise<void>;
+export type AfterHookHandler<T> = (data: T) => void | Promise<void>;
 
 /**
  * Hook处理器返回的处理结果对象, 可取消处理/修改数据(TODO)等

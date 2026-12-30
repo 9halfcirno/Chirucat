@@ -58,7 +58,7 @@ import type { PluginManifest } from "./types";
 /** 构造共性的显式差异; 不含任何"是不是服务插件"的布尔开关 */
 export type ManagedContextOptions = {
 	manifest: PluginManifest;
-	/** 插件代码目录(绝对路径), `ctx.path.plugin` 与只读 `fs.plugin` 的根 */
+	/** 插件代码目录(绝对路径), `ctx.paths.plugin` 与只读 `fs.plugin` 的根 */
 	pluginRoot: string;
 	/** 日志前缀里的主体名: `Plugin` / `Service` */
 	loggerName: string;
@@ -104,16 +104,19 @@ export abstract class ManagedContextBase {
 	fs: PluginFileSystemAPI;
 	/** 
 	 * 插件代码根目录的只读文件访问
-	 * @deprecated 计划在 0.7.0 更换为 assets 对象
+	 * @deprecated 将在 1.0.0 时正式移除， 请改用 {@link ManagedContextBase.assets | ctx.assets}
+	 * @see `/docs/plugin/contexts/normal.md` #assets对象
 	 */
 	plugin: ReadonlyFsAPI;
+	/** 插件资源目录的只读 fs */
+	assets: ReadonlyFsAPI;
 	kv: PluginKVAPI;
 	/** 插件配置(只读), 未声明配置时为空配置 */
 	config: PluginConfigAPI;
 	/** 定时任务: 与其他上下文共用同一套登记与释放规则 */
 	cron: PluginCronAPI;
 	/** 插件相关路径 */
-	path: {
+	paths: {
 		/** 插件代码根目录 */
 		plugin: string;
 		/** 插件数据根目录 */
@@ -173,6 +176,8 @@ export abstract class ManagedContextBase {
 		this.fs = new FileSystemAPI(options.storageRoot);
 		// 插件代码目录只读: 允许读自带资源, 不允许改写安装目录
 		this.plugin = new FileSystemAPI(path.resolve(root, options.pluginRoot), { writable: false });
+		// 插件资源目录只读
+		this.assets = new FileSystemAPI(path.resolve(root, options.pluginRoot, "assets"), { writable: false });
 		this._kv = new KVStore(path.join(options.storageRoot, ".kv.db"));
 		this.kv = this._kv;
 		this.memory = new PluginMemory(options.memory);
@@ -184,7 +189,7 @@ export abstract class ManagedContextBase {
 		);
 		this.cron = this._cronScope;
 
-		this.path = {
+		this.paths = {
 			plugin: path.resolve(root, options.pluginRoot),
 			data: options.storageRoot,
 		};

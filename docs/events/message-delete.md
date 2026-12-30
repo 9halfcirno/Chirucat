@@ -17,10 +17,10 @@
 ### 专属字段
 
 - `messageId`: 平台推送消息携带的消息id
-- `operatorId`: 操作者框架id(账号uuid), 应使用[`ctx.user.get`](../plugin/contexts/adapter.md)转换得到
+- `operatorId`: 操作者框架id(账号uuid), 应使用[`ctx.user.resolve`](../plugin/contexts/adapter.md)转换得到
 - `operatorName`: 操作者昵称
 - `sessionType`: 会话窗口类型, 值为`private`(私聊), `group`(群聊), `channel`(频道)其中之一
-- `sessionId`: 会话框架id(会话uuid), 应使用[`ctx.session.get`](../plugin/contexts/adapter.md)从平台会话id转换得到
+- `sessionId`: 会话框架id(会话uuid), 应使用[`ctx.session.resolve`](../plugin/contexts/adapter.md)从平台会话id转换得到
 
 ## 构造示例
 
@@ -30,10 +30,10 @@
 ctx.bot.dispatch({
 	type: "message.delete",
 	messageId: String(data.message_id),
-	operatorId: ctx.user.get("qq", String(data.operator_id)), // 平台用户id -> 账号uuid
+	operatorId: ctx.user.resolve("qq", String(data.operator_id)), // 平台用户id -> 账号uuid
 	operatorName: operatorName, // 见下方"操作者昵称"
 	sessionType: "group",
-	sessionId: ctx.session.get("qq", "group", String(data.group_id)), // 平台会话id -> 会话uuid
+	sessionId: ctx.session.resolve("qq", "group", String(data.group_id)), // 平台会话id -> 会话uuid
 	time: Date.now(),
 	extra: {
 		notice_type: data.notice_type

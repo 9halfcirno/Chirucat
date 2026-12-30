@@ -204,7 +204,7 @@ const FIXTURES: Record<string, { type?: string; main: string }> = {
 		type: "adapter",
 		main: `let seq = 0;
 export default {
-	init(ctx) {
+	enable(ctx) {
 		ctx.bot.onAction(async (action, extra) => {
 			const G = globalThis;
 			const sink = G.__benchSink;
@@ -220,9 +220,9 @@ export default {
 	},
 	"bench-echo": {
 		main: `export default {
-	init(ctx) {
+	enable(ctx) {
 		// 三个通常不命中的匹配器: 复刻真实插件"注册了一堆回调、多数消息空跑一遍匹配"的形态
-		ctx.message.start("/hi", () => {});
+		ctx.message.prefix("/hi", () => {});
 		ctx.message.includes("签到", () => {});
 		ctx.message.regex(/^\\d{4}-\\d{2}-\\d{2}$/, () => {});
 	},
@@ -230,14 +230,14 @@ export default {
 	},
 	"bench-reply": {
 		main: `export default {
-	init(ctx) {
+	enable(ctx) {
 		ctx.message.includes("bench", (msg) => { msg.reply("pong"); });
 	},
 };`,
 	},
 	"bench-command": {
 		main: `export default {
-	init(ctx) {
+	enable(ctx) {
 		ctx.command.register("bench", (msg) => { if (msg) msg.reply("pong-command"); });
 	},
 };`,
@@ -245,8 +245,8 @@ export default {
 	"bench-async": {
 		main: `const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 export default {
-	init(ctx) {
-		ctx.message.start("async", async (msg) => {
+	enable(ctx) {
+		ctx.message.prefix("async", async (msg) => {
 			const G = globalThis;
 			if (G.__benchSink) G.__benchSink("in");
 			await sleep(10);
@@ -389,8 +389,8 @@ class TrafficSource {
 	prime(): void {
 		const t = this.cfg.traffic;
 		if (!t.identity && !t.fresh) return;
-		for (let i = 0; i < 200; i++) this.users.push(this.rig.core.user!.get("bench", `u${i}`));
-		for (let i = 0; i < 20; i++) this.sessions.push(this.rig.core.session!.get("bench", "group", `g${i}`));
+		for (let i = 0; i < 200; i++) this.users.push(this.rig.core.user!.resolve("bench", `u${i}`));
+		for (let i = 0; i < 20; i++) this.sessions.push(this.rig.core.session!.resolve("bench", "group", `g${i}`));
 	}
 
 	next(): MessageCreateEvent {
@@ -405,8 +405,8 @@ class TrafficSource {
 		let senderId: string;
 		let sessionId: string;
 		if (t.fresh) {
-			senderId = this.rig.core.user!.get("bench", `fresh-u${i}`);
-			sessionId = this.rig.core.session!.get("bench", "group", `fresh-g${i}`);
+			senderId = this.rig.core.user!.resolve("bench", `fresh-u${i}`);
+			sessionId = this.rig.core.session!.resolve("bench", "group", `fresh-g${i}`);
 		} else if (t.identity) {
 			senderId = this.users[i % this.users.length] ?? "";
 			sessionId = this.sessions[i % this.sessions.length] ?? "";
@@ -426,7 +426,7 @@ class TrafficSource {
 			sessionType: "group",
 			sessionId,
 			text,
-			richContent: [{ type: "text", text }],
+			blocks: [{ type: "text", text }],
 			extra: { __t0: performance.now() },
 		};
 	}

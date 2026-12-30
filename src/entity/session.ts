@@ -13,7 +13,7 @@ export interface Session {
 	/**
 	 * 该会话所属的逻辑会话组 ID(union)。
 	 * 
-	 * 由于调用链路，适配器如果按文档正确调用 `ctx.session.get` 的话，在构造 Session 对象时，unionId 必然非 null
+	 * 由于调用链路，适配器如果按文档正确调用 `ctx.session.resolve` 的话，在构造 Session 对象时，unionId 必然非 null
 	 */
 	unionId: string;
 }

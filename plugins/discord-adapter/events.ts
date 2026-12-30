@@ -140,7 +140,7 @@ function buildMessageCreate(message: DiscordMessage, ctx: DiscordEventContext): 
 		sessionId: ctx.resolveSessionId(sessionType, channelId),
 		sessionName: ctx.sessionName(guildId, channelId),
 		text,
-		richContent: blocks,
+		blocks: blocks,
 		mentionedSelf,
 		time: parseTime(message.timestamp),
 		platform: PLATFORM,
@@ -291,7 +291,7 @@ function buildQuote(message: DiscordMessage, ctx: DiscordEventContext): MessageC
 	return {
 		messageId: ref.id,
 		text: blocksToText(refParsed.blocks),
-		richContent: refParsed.blocks,
+		blocks: refParsed.blocks,
 		senderId: ctx.codec.resolveUserId(ref.author.id),
 		senderName: displayName(ref.author) ?? ref.author.id
 	};

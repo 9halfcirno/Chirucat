@@ -50,7 +50,7 @@ G.__hookTrace = G.__hookTrace || [];
 const T = (line) => { G.__hookTrace.push(line); };
 
 export default {
-	init(ctx) {
+	enable(ctx) {
 		ctx.hook.register("before.bot.enable", (bot) => T("bot:" + bot.id));
 		ctx.hook.register("before.plugin.enable", (p) => T("plugin:" + p.id));
 
@@ -116,7 +116,7 @@ export default {
 		path.join(subPluginDir, "manifest.json"),
 		JSON.stringify({ id: "sub", version: "0.0.0", main: "index.ts" }, null, "\t"),
 	);
-	await fs.writeFile(path.join(subPluginDir, "index.ts"), `export default { init() {} };`);
+	await fs.writeFile(path.join(subPluginDir, "index.ts"), `export default { enable() {} };`);
 	await fs.writeFile(
 		path.join(botDir, "state.json"),
 		JSON.stringify({ enable: true, enabledPlugins: ["sub"] }, null, "\t"),
@@ -191,8 +191,14 @@ export default {
 		sessionType: "private",
 		sessionId: "s1",
 		text,
-		richContent: [{ type: "text", text }],
-	}, { adapter: "probe", bot: "probe-bot" }, bot);
+		blocks: [{ type: "text", text }],
+	}, { adapter: "probe", bot: "probe-bot" }, {
+		id: bot.id,
+		core: {
+			session: { unionOf: () => "union-session" },
+			user: { getUnion: () => "union-user" },
+		},
+	} as never);
 
 	// BLOCKED 消息: 走 MessageHandler.handle, 应整条短路 —— 指令不会被执行
 	bot.message.handle(mkMessage("BLOCKED"));

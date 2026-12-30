@@ -69,9 +69,9 @@ export class UserManager {
 	#stmtListMembers!: sqlite.Statement<[string], { accountId: string; platform: string; id: string }>;
 	#stmtQuery!: sqlite.Statement<[string], { platform_name: string; platform_id: string }>;
 	#stmtQueryMany!: sqlite.Statement<[string], { uuid: string; platform_name: string; platform_id: string }>;
-	#txGet!: (platform: string, id: string) => string;
-	#txBind!: (internalId: string, accountUuid: string) => boolean;
-	#txUnbind!: (internalId: string, accountUuid: string) => boolean;
+	#txResolve!: (platform: string, id: string) => string;
+	#txBind!: (unionId: string, accountUuid: string) => boolean;
+	#txUnbind!: (unionId: string, accountUuid: string) => boolean;
 
 	constructor(db: sqlite.Database) {
 		this.db = db;
@@ -164,7 +164,7 @@ export class UserManager {
 			WHERE uuid IN (SELECT value FROM json_each(?))
 		`);
 
-		this.#txGet = this.db.transaction((platformName: string, platformId: string) => {
+		this.#txResolve = this.db.transaction((platformName: string, platformId: string) => {
 			// 1. 查找账号 UUID
 			let mapRow = this.#stmtAccountByPlatform.get(platformName, platformId);
 
@@ -181,14 +181,14 @@ export class UserManager {
 			const linkRow = this.#stmtInternalId.get(mapRow.uuid);
 
 			if (!linkRow) {
-				const newInternalId = uuidv5(mapRow.uuid, CHIRUCAT_UNION_NS);
-				this.#stmtInsertInternal.run(mapRow.uuid, newInternalId);
+				const newUnionId = uuidv5(mapRow.uuid, CHIRUCAT_UNION_NS);
+				this.#stmtInsertInternal.run(mapRow.uuid, newUnionId);
 			}
 
 			return mapRow.uuid;
 		});
 
-		this.#txBind = this.db.transaction((internalId: string, accountUuid: string) => {
+		this.#txBind = this.db.transaction((unionId: string, accountUuid: string) => {
 			// 校验账号是否存在
 			const physical = this.#stmtAccountExists.get(accountUuid);
 			if (!physical) {
@@ -199,25 +199,25 @@ export class UserManager {
 			const current = this.#stmtInternalId.get(accountUuid);
 
 			// 已在该组时不算变更, 也不应覆盖历史记录
-			if (current?.internal_id === internalId) return false;
+			if (current?.internal_id === unionId) return false;
 
 			// 插入或更新 internal_map，将账号 UUID 关联到指定的内部组 ID
-			this.#stmtBind.run(accountUuid, internalId, current?.internal_id ?? null);
+			this.#stmtBind.run(accountUuid, unionId, current?.internal_id ?? null);
 
 			return true;
 		});
 
-		this.#txUnbind = this.db.transaction((internalId: string, accountUuid: string) => {
+		this.#txUnbind = this.db.transaction((unionId: string, accountUuid: string) => {
 			// 检查该账号当前所属的内部组 ID 是否匹配
 			const current = this.#stmtInternalId.get(accountUuid);
 
-			if (!current || current.internal_id !== internalId) {
+			if (!current || current.internal_id !== unionId) {
 				return false;
 			}
 
 			// 分配一个新的内部组 ID，实现解绑; 原组 ID 记入 last_internal_id 以便回退
-			const newInternalId = uuidv5(accountUuid, CHIRUCAT_UNION_NS);
-			const result = this.#stmtUnbind.run(newInternalId, current.internal_id, accountUuid);
+			const newUnionId = uuidv5(accountUuid, CHIRUCAT_UNION_NS);
+			const result = this.#stmtUnbind.run(newUnionId, current.internal_id, accountUuid);
 
 			return result.changes > 0;
 		});
@@ -230,10 +230,10 @@ export class UserManager {
 	 * @param id 平台用户 ID
 	 * @returns 账号 UUID
 	 */
-	get(platform: string, id: string): string {
+	resolve(platform: string, id: string): string {
 		if (!this.db.open) throw new StateError(`Internal表连接已关闭`);
 
-		return this.#txGet(platform, id);
+		return this.#txResolve(platform, id);
 	}
 
 	has(platform: string, id: string) {
@@ -245,26 +245,26 @@ export class UserManager {
 	/**
 	 * 将一个账号（通过账号 UUID 指定）绑定到指定的内部组 ID。
 	 * 如果该内部组 ID 尚未出现，则操作会此隐式创建该组。
-	 * @param internalId 内部组 ID（逻辑分组标识）
+	 * @param unionId 内部组 ID（逻辑分组标识）
 	 * @param accountUuid 账号 UUID（必须已存在于 account_map）
 	 */
-	bind(internalId: string, accountUuid: string): boolean {
+	bind(unionId: string, accountUuid: string): boolean {
 		if (!this.db.open) throw new StateError(`Internal表连接已关闭`);
 
-		return this.#txBind(internalId, accountUuid);
+		return this.#txBind(unionId, accountUuid);
 	}
 
 	/**
 	 * 将指定账号从指定的内部组中解绑。
 	 * 解绑后，该账号将获得一个全新的内部组 ID（即脱离原组，独立成组）。
-	 * @param internalId 当前所在的内部组 ID
+	 * @param unionId 当前所在的内部组 ID
 	 * @param accountUuid 账号 UUID
 	 * @returns 是否成功解绑（若账号不存在或当前内部组 ID 不匹配则返回 false）
 	 */
-	unbind(internalId: string, accountUuid: string): boolean {
+	unbind(unionId: string, accountUuid: string): boolean {
 		if (!this.db.open) throw new StateError(`Internal表连接已关闭`);
 
-		return this.#txUnbind(internalId, accountUuid);
+		return this.#txUnbind(unionId, accountUuid);
 	}
 
 	/**
@@ -307,7 +307,7 @@ export class UserManager {
 	/**
 	 * 根据账号 ID（账号 UUID）查询其对应的内部组 ID（internal id）。
 	 * 若该账号在 internal_map 中尚无记录，则会为其分配一个新的内部组 ID 作为默认值（即独立成组）。
-	 * @param accountId 账号 ID（账号 UUID，即 get() 的返回值）
+	 * @param accountId 账号 ID（账号 UUID，即 resolve() 的返回值）
 	 * @returns 内部组 ID（internal id）；若账号不存在则返回 null
 	 */
 	getUnion(accountId: string): string | null {
@@ -322,8 +322,8 @@ export class UserManager {
 		if (row) return row.internal_id;
 
 		// 账号尚无内部组 ID，分配一个新的内部组 ID 作为默认值
-		const defaultInternalId = uuidv5(accountId, CHIRUCAT_UNION_NS);
-		this.#stmtInsertInternal.run(accountId, defaultInternalId);
+		const defaultUnionId = uuidv5(accountId, CHIRUCAT_UNION_NS);
+		this.#stmtInsertInternal.run(accountId, defaultUnionId);
 
 		// 再次查询返回（防止并发冲突时 INSERT 被 IGNORE 导致拿不到实际值）
 		const result = this.#stmtInternalId.get(accountId)!;
@@ -333,10 +333,10 @@ export class UserManager {
 
 	/**
 	 * 纯查询: 根据平台和平台用户 ID 获取账号 UUID, 不产生任何写入。
-	 * 与 get() 的区别是账号不存在时返回 null, 而不会创建账号与内部组记录。
+	 * 与 resolve() 的区别是账号不存在时返回 null, 而不会创建账号与内部组记录。
 	 * @returns 账号 UUID; 不存在则返回 null
 	 */
-	find(platform: string, id: string): string | null {
+	get(platform: string, id: string): string | null {
 		if (!this.db.open) throw new StateError(`Internal表连接已关闭`);
 
 		const row = this.#stmtAccountByPlatform.get(platform, id);
@@ -346,12 +346,12 @@ export class UserManager {
 
 	/**
 	 * 查询指定内部组下的全部账号
-	 * @param internalId 内部组 ID（跨平台ID）
+	 * @param unionId 内部组 ID（跨平台ID）
 	 */
-	listMembers(internalId: string): UnionMember[] {
+	listMembers(unionId: string): UnionMember[] {
 		if (!this.db.open) throw new StateError(`Internal表连接已关闭`);
 
-		const rows = this.#stmtListMembers.all(internalId);
+		const rows = this.#stmtListMembers.all(unionId);
 
 		return rows.map(row => ({ accountId: row.accountId, platform: row.platform, id: row.id }));
 	}

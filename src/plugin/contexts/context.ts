@@ -31,8 +31,8 @@ export class PluginContext extends ManagedContextBase {
 
 	/** 用户标识: 只查不建, 账号落账由适配器负责 */
 	user: PluginUserAPI = {
-		find: (platform, id) => {
-			return this._bot.core.user!.find(platform, id);
+		get: (platform, id) => {
+			return this._bot.core.user!.get(platform, id);
 		},
 		query: (uuid) => {
 			return this._bot.core.user!.query(uuid);
@@ -44,8 +44,8 @@ export class PluginContext extends ManagedContextBase {
 
 	/** 会话标识: 只查不建, 会话落账由适配器负责 */
 	session: PluginSessionAPI = {
-		find: (platform, type, id) => {
-			return this._bot.core.session!.find(platform, type, id);
+		get: (platform, type, id) => {
+			return this._bot.core.session!.get(platform, type, id);
 		},
 		query: (uuid) => {
 			return this._bot.core.session!.query(uuid);

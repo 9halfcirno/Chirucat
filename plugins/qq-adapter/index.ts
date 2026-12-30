@@ -119,8 +119,8 @@ class QQAdapter {
 	/** 平台事件 -> 框架事件 -> 派发; 未建模的事件类型原样转发给逃生舱订阅者 */
 	private handleEvent(payload: QQWebSocketPayload): void {
 		const event = buildQQEvent(payload, {
-			resolveUserId: (platformId) => this.ctx.user.get(PLATFORM, platformId),
-			resolveSessionId: (type, platformId) => this.ctx.session.get(PLATFORM, type, platformId)
+			resolveUserId: (platformId) => this.ctx.user.resolve(PLATFORM, platformId),
+			resolveSessionId: (type, platformId) => this.ctx.session.resolve(PLATFORM, type, platformId)
 		});
 
 		// 未知事件类型: 交给逃生舱(平台会持续下发各类事件, 好友/群组变更等不在框架协议内);
@@ -198,17 +198,17 @@ class QQAdapter {
 	}
 }
 
-/** 当前活动的适配器实例; 插件模块是单例, init/unload 成对调用 */
+/** 当前活动的适配器实例; 插件模块是单例, enable/disable 成对调用 */
 let adapter: QQAdapter | null = null;
 
 export default {
-	async init(ctx: AdapterContext) {
+	async enable(ctx: AdapterContext) {
 		adapter = new QQAdapter(ctx);
 
 		// 逃生舱: 发布适配器私有能力面(未建模事件的原始流在 handleEvent 转发)。
 		// 在 start 之前发布 —— 缺凭据时 start 会早退不连接, 但 HTTP 通道与事件字段
 		// 解析不依赖连接, 消费端应能照常取用。
-		ctx.exports = {
+		ctx.escape = {
 			/** 原始 REST 通道: 任意 QQ 开放平台接口, 返回值由 QQApi 解析(失败抛 QQApiError) */
 			request: <T = unknown>(
 				method: "GET" | "POST" | "PUT" | "DELETE",
@@ -223,7 +223,7 @@ export default {
 		adapter.start();
 	},
 
-	async unload() {
+	async disable() {
 		adapter?.stop();
 		adapter = null;
 	}

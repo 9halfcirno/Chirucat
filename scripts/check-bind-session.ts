@@ -30,9 +30,9 @@ const sessions = new SessionManager(db);
 sessions.init();
 
 // 同一物理群在两个适配器上的会话(platform_id 分别是群号和 group_openid)
-const selfId = sessions.get("onebot11", "group", "123456");
-const peerId = sessions.get("qq", "group", "OPENID_ABC");
-const otherId = sessions.get("onebot11", "group", "999999");
+const selfId = sessions.resolve("onebot11", "group", "123456");
+const peerId = sessions.resolve("qq", "group", "OPENID_ABC");
+const otherId = sessions.resolve("onebot11", "group", "999999");
 
 const sb = new SessionBind(sessions);
 

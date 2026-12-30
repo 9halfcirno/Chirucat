@@ -1,6 +1,7 @@
 import type { ActionResponses, BotActions } from "../../protocols/actions";
 import type { ActionErrorCode } from "../../protocols/errors";
 import type { BotEvents } from "../../protocols/events";
+import { StateError } from "../../errors/state-error";
 import { PluginExports } from "../exports";
 import { PluginContext } from "./context";
 import type { ActionHandler, AdapterBotAPI, AdapterSessionAPI, AdapterUserAPI } from "./types";
@@ -17,21 +18,21 @@ export class AdapterContext extends PluginContext {
 	 * 适配器视角的用户: 追加"取或建"
 	 *
 	 * 适配器是平台标识的来源, 需要在派发事件时落地账号记录;
-	 * 普通插件视角(基类)只有 find/query, 不会隐式创建。
+	 * 普通插件视角(基类)只有 get/query, 不会隐式创建。
 	 */
 	override user: AdapterUserAPI = {
-		find: (platform, id) => this._bot.core.user!.find(platform, id),
-		query: (uuid) => this._bot.core.user!.query(uuid),
 		get: (platform, id) => this._bot.core.user!.get(platform, id),
+		query: (uuid) => this._bot.core.user!.query(uuid),
+		resolve: (platform, id) => this._bot.core.user!.resolve(platform, id),
 		getUnion: (accountId) => this._bot.core.user!.getUnion(accountId)
 		
 	};
 
 	/** 适配器视角的会话: 追加"取或建", 理由同 user */
 	override session: AdapterSessionAPI = {
-		find: (platform, type, id) => this._bot.core.session!.find(platform, type, id),
-		query: (uuid) => this._bot.core.session!.query(uuid),
 		get: (platform, type, id) => this._bot.core.session!.get(platform, type, id),
+		query: (uuid) => this._bot.core.session!.query(uuid),
+		resolve: (platform, type, id) => this._bot.core.session!.resolve(platform, type, id),
 	};
 
 	constructor(
@@ -77,12 +78,11 @@ export class AdapterContext extends PluginContext {
 	}
 
 	/**
-	 * 适配器逃生舱导出: `exports` 的重载别名
+	 * 适配器逃生舱导出
 	 *
 	 * 适配器的导出不是普通插件那种"可被 require 的能力", 而是绑定在事件来源上的
 	 * 私有面(原始接口、平台专属能力)。因此它走独立的 bot 级注册表,
-	 * 消费者只能经 `Entity.escape` 按事件来源取用。
-	 * @see AdapterContext.exports
+	 * 消费者只能经 `Entity.escape` 或 `ctx.adapterEscape` 按事件来源取用。
 	 */
 	set escape(escape: unknown) {
 		this.assertAlive("设置适配器逃生舱");
@@ -93,13 +93,13 @@ export class AdapterContext extends PluginContext {
 		return this._adapterExports.getExports(this._manifest.id);
 	}
 
-	/** 发布/读取适配器逃生舱导出, 语义等同 `escape` */
-	override set exports(escape: unknown) {
-		this.escape = escape;
+	/** 适配器不再支持 `ctx.exports`(避免与普通插件能力导出混淆), 请改用 `ctx.escape` */
+	override set exports(_value: unknown) {
+		throw new StateError("适配器不支持 ctx.exports, 请改用 ctx.escape 发布逃生舱导出");
 	}
 
 	override get exports(): unknown {
-		return this.escape;
+		throw new StateError("适配器不支持 ctx.exports, 请改用 ctx.escape 读取逃生舱导出");
 	}
 
 	async handleAction<T extends BotActions>(

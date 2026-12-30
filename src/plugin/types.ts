@@ -53,18 +53,23 @@ export type PluginOption = {
  * 复用同一套生命周期契约。
  */
 export type PluginModule<C = PluginContext> = {
-	init(ctx: C): void | Promise<void>;
+	/** 插件启用时调用: 初始化并登记本上下文的回调/指令/连接等副作用 */
+	enable(ctx: C): void | Promise<void>;
 
-	unload?(ctx: C): void | Promise<void>;
+	/** 插件停用时调用(禁用/卸载); 仅在 enable 成功后由宿主触发 */
+	disable?(ctx: C): void | Promise<void>;
 
 	/**
 	 * 生命周期异常钩子: enable/disable 流程抛错时调用
 	 *
-	 * 相当于插件自己的 try/catch 兜底: init 抛错后框架会释放运行上下文,
+	 * 相当于插件自己的 try/catch 兜底: enable 抛错后框架会释放运行上下文,
 	 * 插件在模块作用域里做过的副作用(定时器、连接等)应在这里清理干净,
-	 * 使下次 init 能从头再来。
+	 * 使下次 enable 能从头再来。
+	 *
+	 * `ctx` 为本次生命周期使用的运行上下文; 调用时框架尚未对其执行 `dispose()`,
+	 * 仍可用于记录日志或收尾(返回后上下文随即被释放, 不要再往上面挂新回调)。
 	 */
-	error?(err: unknown): void | Promise<void>;
+	error?(err: unknown, ctx: C): void | Promise<void>;
 }
 
 /**

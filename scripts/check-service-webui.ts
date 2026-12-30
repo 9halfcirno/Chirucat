@@ -196,7 +196,8 @@ console.log("-- 上下文代管 --");
 // 服务插件拿到的 ctx.webui 由服务上下文提供: 注册要走通 上下文 -> WebUIAPI -> 服务器,
 // 注销则由上下文代管(插件自己不记)
 const service = new Service({
-	manifest: { id: "ctx-probe", version: "0.0.0", main: "index.ts", path: pluginDir },
+	manifest: { id: "ctx-probe", version: "0.0.0", main: "index.ts" },
+	path: pluginDir,
 	core,
 });
 const serviceContext = new ServiceContext(service, new PluginExports(), new CommandManager({}), new Map());

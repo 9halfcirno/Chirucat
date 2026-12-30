@@ -9,7 +9,7 @@ import type { FilterKind, FilterMode, FilterScope, FilterTargetType } from "./ty
 /**
  * 模块级状态
  *
- * 服务插件在整个进程里只有一份实例, 但模块契约把 `init(ctx)` 与 `unload(ctx)` 拆开,
+ * 服务插件在整个进程里只有一份实例, 但模块契约把 `enable(ctx)` 与 `disable(ctx)` 拆开,
  * 资源得有地方放(与 bind 用模块级 command 是同一做法)。停用会销毁模块, 重新启用时
  * 模块重新加载, 因此这里不会残留上一轮的实例。
  */
@@ -28,8 +28,8 @@ let manager: FilterManager | null = null;
  * 每一层(全局 / 每个 Bot 私有)都有自己的判定模式(all / black / white), 见 FilterMode。
  */
 export default {
-	init(ctx: ServiceContext) {
-		const m = new FilterManager(path.join(ctx.path.data, "filter.db"));
+	enable(ctx: ServiceContext) {
+		const m = new FilterManager(path.join(ctx.paths.data, "filter.db"));
 		m.init();
 		manager = m;
 
@@ -94,7 +94,7 @@ export default {
 		};
 	},
 
-	unload() {
+	disable() {
 		manager?.close();
 		manager = null;
 	},

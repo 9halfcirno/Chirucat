@@ -70,7 +70,7 @@ console.log(`临时目录: ${dir}\n`);
 await makePlugin(dir, "a", { type: "service", name: "A" }, `
 import fs from "node:fs";
 export default {
-	init(ctx) {
+	enable(ctx) {
 		globalThis.__calls.push("init-a");
 		if (!fs.constants) throw new Error("fs 不可用");
 		ctx.command.register("hello-a", () => { globalThis.__calls.push("cmd-a"); });
@@ -90,14 +90,14 @@ export default {
 		}, { includeFiltered: true });
 		ctx.provide("a", { value: 42 });
 	},
-	unload() { globalThis.__calls.push("unload-a"); }
+	disable() { globalThis.__calls.push("unload-a"); }
 };
 `);
 
 // b: 依赖 a, 通过 require 读取 a 的导出; 并注册一个必定抛错的过滤器
 await makePlugin(dir, "b", { type: "service", name: "B", dependencies: { a: "any" } }, `
 export default {
-	init(ctx) {
+	enable(ctx) {
 		const a = ctx.require("a");
 		globalThis.__calls.push("init-b:" + a.value);
 		ctx.event.filter(() => { throw new Error("filter boom"); });
@@ -107,13 +107,13 @@ export default {
 
 // 隐藏目录与散落文件: 都不是插件, 应被静默跳过
 await makePlugin(dir, ".hidden", { type: "service" }, `
-export default { init() { globalThis.__calls.push("init-hidden"); } };
+export default { enable() { globalThis.__calls.push("init-hidden"); } };
 `);
 await fs.writeFile(path.join(dir, "readme.md"), "not a plugin");
 
 // 非法: services/ 里放非 service 类型
 await makePlugin(dir, "normal-in-services", { name: "N" }, `
-export default { init() { globalThis.__calls.push("init-normal"); } };
+export default { enable() { globalThis.__calls.push("init-normal"); } };
 `);
 
 /* ---------- 1. 扫描 ---------- */
@@ -240,7 +240,7 @@ for (const spec of ["node:fs", "node:fs/promises"]) {
 	const id = "r-" + spec.replace(/[^a-z0-9]/gi, "-");
 	const pluginDir = await makePlugin(restrictedDir, id, {}, `
 import m from "${spec}";
-export default { init() { void m; } };
+export default { enable() { void m; } };
 `);
 	let rejected = false;
 	try {
@@ -254,9 +254,9 @@ export default { init() { void m; } };
 /* ---------- 7. Bot 插件目录拒收 service 类型 ---------- */
 
 const botSideDir = await fs.mkdtemp(path.join(os.tmpdir(), "chirucat-bot-plugins-"));
-await makePlugin(botSideDir, "wrong-place", { type: "service" }, `export default { init() {} };`);
-await makePlugin(botSideDir, "ok-plugin", {}, `export default { init() {} };`);
-await makePlugin(botSideDir, "depends-a", { dependencies: { a: "any" } }, `export default { init() { globalThis.__calls.push("init-depends-a"); } };`);
+await makePlugin(botSideDir, "wrong-place", { type: "service" }, `export default { enable() {} };`);
+await makePlugin(botSideDir, "ok-plugin", {}, `export default { enable() {} };`);
+await makePlugin(botSideDir, "depends-a", { dependencies: { a: "any" } }, `export default { enable() { globalThis.__calls.push("init-depends-a"); } };`);
 
 await bot.plugin.scan({ global: botSideDir, bot: path.join(botSideDir, "bot") });
 
@@ -293,7 +293,7 @@ if (existsSync(prebuild)) {
 	const nativePluginDir = await makePlugin(nativeDir, "native", { type: "service" }, `
 import binding from "./binding.node";
 export default {
-	init() { globalThis.__calls.push("init-native:" + typeof binding); }
+	enable() { globalThis.__calls.push("init-native:" + typeof binding); }
 };
 `);
 	await fs.copyFile(prebuild, path.join(nativePluginDir, "binding.node"));

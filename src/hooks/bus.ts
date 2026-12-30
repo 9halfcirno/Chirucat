@@ -44,7 +44,7 @@ export class HookBus {
 		if (!handlers || handlers.length === 0) return false;
 
 		for (const handler of handlers) {
-			// handler 按约定是同步的 (见 HookCallback), 但插件完全可能写出 async 函数:
+			// handler 按约定是同步的 (见 BeforeHookHandler), 但插件完全可能写出 async 函数:
 			// 它 reject 时不会进到下面的 catch, 会冒成 unhandledRejection, 最终在
 			// app.ts 的兜底里把整个进程拖崩。这里把同步/异步两种返回分开处理:
 			let result: unknown;

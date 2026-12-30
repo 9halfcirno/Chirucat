@@ -44,7 +44,7 @@ class UserStub {
 	byKey = new Map<string, string>();
 	byUuid = new Map<string, { id: string; platform: string }>();
 
-	get(platform: string, id: string): string {
+	resolve(platform: string, id: string): string {
 		const key = `${platform}\u0000${id}`;
 		let uuid = this.byKey.get(key);
 		if (!uuid) {
@@ -74,7 +74,7 @@ class SessionStub {
 	byKey = new Map<string, string>();
 	byUuid = new Map<string, { id: string; platform: string; type: string }>();
 
-	get(platform: string, type: string, id: string): string {
+	resolve(platform: string, type: string, id: string): string {
 		const key = `${platform}\u0000${type}\u0000${id}`;
 		let uuid = this.byKey.get(key);
 		if (!uuid) {
@@ -154,7 +154,7 @@ function createWebUIStub() {
 }
 
 const ctx = {
-	path: { data: dataDir, plugin: pluginDir },
+	paths: { data: dataDir, plugin: pluginDir },
 	logger: {
 		log: (m: string) => { logs.push(String(m)); },
 		warn: (m: string) => { logs.push(`WARN ${String(m)}`); },
@@ -183,7 +183,7 @@ function message(senderId: string, sessionId: string): MessageCreateEvent {
 		sessionType: "group",
 		sessionId,
 		text: "hello",
-		richContent: [],
+		blocks: [],
 	} as MessageCreateEvent;
 }
 
@@ -214,7 +214,7 @@ function expectError(run: () => unknown): { err?: string; code?: number } {
 console.log(`临时数据目录: ${dataDir}\n`);
 console.log("-- 加载与接线 --");
 
-filterModule.init(ctx);
+filterModule.enable(ctx);
 const exported = ctx.exports as {
 	list(scope: string, botId?: string, targetType?: string): any[];
 	mode(scope: string, botId?: string): string;
@@ -263,10 +263,10 @@ check("库文件落在插件数据目录", await fs.access(path.join(dataDir, "f
 
 console.log("-- 判定语义 --");
 
-const alice = user.get("test", "alice");
-const bob = user.get("test", "bob");
-const group = session.get("test", "group", "g1");
-const group2 = session.get("test", "group", "g2");
+const alice = user.resolve("test", "alice");
+const bob = user.resolve("test", "bob");
+const group = session.resolve("test", "group", "g1");
+const group2 = session.resolve("test", "group", "g2");
 
 check("空名单全部放行", allow(message(alice, group)) && allow(message(bob, group)));
 check("未设置过的层默认是 black 模式", exported.mode("global", "") === "black", exported.mode("global", ""));
@@ -341,7 +341,7 @@ check("切回 black 并清空后全部放行", allow(message(alice, group)) && a
 
 console.log("-- 全局层与 Bot 私有层 --");
 
-const carolId = user.get("test", "carol");
+const carolId = user.resolve("test", "carol");
 
 // 全局: white 模式 + 白名单 alice; bot-a: 默认 black 模式 + 黑名单 alice
 exported.setMode("global", "", "white");
@@ -397,11 +397,11 @@ profile.names.set(carol, "卡罗尔");
 const listed = callAPI({ action: "list", scope: "global" }) as { entries: any[]; mode: string };
 check("list 返回条目并带上昵称", listed.entries.length === 1 && listed.entries[0].name === "卡罗尔", JSON.stringify(listed.entries));
 check("list 同时返回该范围的模式", listed.mode === "black", String(listed.mode));
-check("端点列出的名单与判定一致", !allow(message(carol, ctxSession.get("test", "group", "g9"))));
+check("端点列出的名单与判定一致", !allow(message(carol, ctxSession.resolve("test", "group", "g9"))));
 
 const removed = callAPI({ action: "remove", scope: "global", id: listed.entries[0].id });
 check("remove 返回 { removed: true }", (removed as any).removed === true);
-check("端点移除后立即放行", allow(message(carol, ctxSession.get("test", "group", "g9"))));
+check("端点移除后立即放行", allow(message(carol, ctxSession.resolve("test", "group", "g9"))));
 
 // ---- setMode ----
 const switched = callAPI({ action: "setMode", scope: "global", mode: "white" }) as { mode: string };
@@ -413,11 +413,11 @@ callAPI({
 	target: { platform: "test", id: "dave" }, reason: "",
 });
 const dave = ctxUser.byKey.get("test\u0000dave")!;
-const erin = ctxUser.byKey.get("test\u0000erin") ?? ctxUser.get("test", "erin");
-check("端点切到 white 后名单按白名单判定", allow(message(dave, ctxSession.get("test", "group", "g9"))) && !allow(message(erin, ctxSession.get("test", "group", "g9"))));
+const erin = ctxUser.byKey.get("test\u0000erin") ?? ctxUser.resolve("test", "erin");
+check("端点切到 white 后名单按白名单判定", allow(message(dave, ctxSession.resolve("test", "group", "g9"))) && !allow(message(erin, ctxSession.resolve("test", "group", "g9"))));
 
 const backToBlack = callAPI({ action: "setMode", scope: "global", mode: "black" }) as { mode: string };
-check("切回 black 后白名单条目回到不参与判定", backToBlack.mode === "black" && allow(message(erin, ctxSession.get("test", "group", "g9"))));
+check("切回 black 后白名单条目回到不参与判定", backToBlack.mode === "black" && allow(message(erin, ctxSession.resolve("test", "group", "g9"))));
 
 callAPI({ action: "setMode", scope: "global", mode: "all" });
 const allMode = callAPI({ action: "list", scope: "global" }) as any;
@@ -496,7 +496,7 @@ check(
 	!allow(message(carol, group)) && allow(message(bob, group), "bot-b") && !allow(message(alice, group), "bot-b"),
 );
 
-filterModule.unload(null as any);
+filterModule.disable(null as any);
 
 check("unload 关闭名单库(端点不再可用)", (() => {
 	try {
@@ -508,7 +508,7 @@ check("unload 关闭名单库(端点不再可用)", (() => {
 })());
 
 const reopenCtx = { ...ctx, webui: createWebUIStub() } as any;
-filterModule.init(reopenCtx);
+filterModule.enable(reopenCtx);
 const reopened = reopenCtx.exports as typeof exported;
 const afterReopen = reopened.list("global", "");
 check("重新 init 后全局名单仍在(库已落盘)", afterReopen.some(e => e.target === carol), JSON.stringify(afterReopen.map(e => e.target)));
@@ -519,8 +519,8 @@ check(
 check("重新 init 后 Bot 私有模式也回来了", reopened.mode("bot", "bot-b") === "white", reopened.mode("bot", "bot-b"));
 check("重新 init 后全局模式是 black", reopened.mode("global", "") === "black", reopened.mode("global", ""));
 
-filterModule.unload(null as any);
-filterModule.unload(null as any);
+filterModule.disable(null as any);
+filterModule.disable(null as any);
 check("unload 幂等", true);
 
 await fs.rm(dataDir, { recursive: true, force: true });

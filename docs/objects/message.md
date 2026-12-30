@@ -11,7 +11,7 @@
 ### 字段
 
 - `id`: 消息的ID
-- `token`: 消息的引用令牌
+- `quoteToken`: 消息的引用令牌
 - `text`: 消息纯文本内容
 - `blocks`: 消息块([`MessageBlockReceive`](#messageblock对象))数组
 - `sender`: 消息发送者信息
@@ -58,7 +58,7 @@
 
 以下字段均为可选, 标`*`的代表实际效果取决于适配器实现
 
-- `quote`*: 是否引用当前消息, 为`true`时会引用当前消息发送, 为字符串时会引用token为该值的目标消息
+- `quote`*: 是否引用当前消息, 为`true`时会引用当前消息发送, 为字符串时会引用 quoteToken 为该值的目标消息
 - `buttons`*: 挂载在回复消息上的按钮, 为[`ButtonRow`](button.md)数组, 平台不支持时丢弃
 
 # MessageBlock对象
@@ -69,7 +69,7 @@
 
 协议里按方向拆成两个联合类型, 不要混用:
 
-- `MessageBlockReceive`: **收**(事件)侧, 媒体块只有 `url`。事件的`richContent`与`quote.richContent`用它
+- `MessageBlockReceive`: **收**(事件)侧, 媒体块只有 `url`。事件的`blocks`与`quote.blocks`用它
 - `MessageBlockSend`: **发**(Action)侧, 媒体块的 `url` 与 `buffer` 互斥。Action的`message`用它
 
 ## 结构

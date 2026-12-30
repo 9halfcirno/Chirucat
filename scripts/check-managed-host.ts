@@ -83,7 +83,7 @@ class ProbeEntity implements ManagedEntityLike<ProbeContext> {
 
 	async enable(ctx?: ProbeContext): Promise<void> {
 		if (ctx) this.context = ctx;
-		await (this.module?.init(this.context!) ?? Promise.resolve());
+		await (this.module?.enable(this.context!) ?? Promise.resolve());
 		this.status = "enabled";
 	}
 
@@ -112,7 +112,7 @@ class ProbeHost extends ManagedHostBase<ProbeEntity, ProbeContext> {
 	cancelNext = false;
 	/** 模块工厂: 缺省是一个只记轨迹的 init */
 	moduleFactory: (e: ProbeEntity) => PluginModule<ProbeContext> = (e) => ({
-		init: async () => { this.trace.push(`init:${e.id}`); },
+		enable: async () => { this.trace.push(`init:${e.id}`); },
 	});
 	/** 最近一次创建的上下文, 供"取消时是否释放"断言 */
 	lastContext: ProbeContext | null = null;
@@ -233,10 +233,10 @@ try {
 
 	const boom = new ProbeEntity(manifestOf("boom"));
 	host.regA.set("boom", boom);
-	host.moduleFactory = () => ({ init: async () => { throw new Error("init boom"); } });
+	host.moduleFactory = () => ({ enable: async () => { throw new Error("init boom"); } });
 	check("init 抛错时异常透传", await rejects(() => host.load("boom"), "init boom"));
 	check("init 抛错后状态回滚", boom.status === "registered");
-	host.moduleFactory = (e) => ({ init: async () => { host.trace.push(`init:${e.id}`); } });
+	host.moduleFactory = (e) => ({ enable: async () => { host.trace.push(`init:${e.id}`); } });
 
 	/* ---------- 4. 递归卸载 ---------- */
 	console.log("\n[递归卸载]");

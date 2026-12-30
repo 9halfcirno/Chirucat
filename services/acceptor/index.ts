@@ -73,7 +73,7 @@ function settings(ctx: ServiceContext): { params: DetectorParams; sessionTypes: 
 }
 
 export default {
-	init(ctx: ServiceContext) {
+	enable(ctx: ServiceContext) {
 		const table = new Map<string, Runtime>();
 		runtimes = table;
 		noUnionCount = 0;
@@ -222,7 +222,7 @@ export default {
 		);
 	},
 
-	unload(ctx?: ServiceContext) {
+	disable(ctx?: ServiceContext) {
 		if (timer) {
 			clearInterval(timer);
 			timer = null;

@@ -181,7 +181,7 @@ try {
 		id: "hook-probe", version: "0.0.0", main: "index.ts", type: "service", name: "HookProbe",
 	}));
 	await fs.writeFile(path.join(probeDir, "index.ts"),
-		`export default { init() { (globalThis as any).__serviceInited = true; } };\n`);
+		`export default { enable() { (globalThis as any).__serviceInited = true; } };\n`);
 
 	serviceCore = new Core({ servicesStateFile: path.join(tmp, "services-state.json") });
 	await serviceCore.services.scan(servicesDir);

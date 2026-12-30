@@ -21,7 +21,7 @@ Action携带两个隐含参数, 均由框架根据源事件自动传递, 适配�
 
 ## 接收Action
 
-适配器插件在`init`中通过`ctx.bot.onAction`注册Action处理器 ([适配器上下文指路](../plugin/contexts/adapter.md)), 可注册多个, 触发时按注册顺序调用
+适配器插件在`enable`中通过`ctx.bot.onAction`注册Action处理器 ([适配器上下文指路](../plugin/contexts/adapter.md)), 可注册多个, 触发时按注册顺序调用
 
 ```ts
 ctx.bot.onAction(async (action, extra) => {

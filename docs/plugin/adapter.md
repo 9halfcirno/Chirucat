@@ -45,7 +45,7 @@
 
 `MessageBlockReceive`(收)与`MessageBlockSend`(发)是两个不同的联合类型, 不要混用:
 
-- 事件里的`richContent`、`quote.richContent`用 **Receive**(媒体块只有`url`)
+- 事件里的`blocks`、`quote.blocks`用 **Receive**(媒体块只有`url`)
 - Action里的`message`用 **Send**(媒体块的`url`与`buffer`互斥)
 
 ### 2. Buffer 发送意图
@@ -82,13 +82,13 @@
 指令系统按 `text` 的前缀匹配指令名。收到 "@Bot /命令" 时, 如果适配器把 @Bot 留在 `text` 里
 (例如 OneBot11 直接渲染成 `@<uuid> /命令`), 消息就永远命中不了指令。
 
-- 平台把 @Bot 作为独立消息元素下发时, 应在构造事件前删掉**开头那一个**, 再据此生成 `text` 与 `richContent`;
+- 平台把 @Bot 作为独立消息元素下发时, 应在构造事件前删掉**开头那一个**, 再据此生成 `text` 与 `blocks`;
 - 只剥离开头的 @Bot: 消息中段 @ 别人属于内容, 必须保留;
 - `mentionedSelf` 用剥离前的原始信息判定。
 
 ### 4. 平台标识必须经过转换
 
-`senderId`/`sessionId`/`operatorId`一律通过`ctx.user.get`与`ctx.session.get`转换成框架id,
+`senderId`/`sessionId`/`operatorId`一律通过`ctx.user.resolve`与`ctx.session.resolve`转换成框架id,
 **不能**直接填平台原始id。这是跨平台数据绑定的前提。
 
 ### 5. Action 处理器必须返回响应
@@ -122,7 +122,7 @@
 
 发布(适配器侧):
 
-- `ctx.escape = value` / `ctx.exports = value`: 两个名字等价的别名, 发布一份对象到本Bot范围的逃生舱注册表。导出内容不限 —— 可调用的接口、内部状态快照都可以
+- `ctx.escape = value`: 发布一份对象到本Bot范围的逃生舱注册表(适配器上不要再写 `ctx.exports`, 会抛 `StateError`)。导出内容不限 —— 可调用的接口、内部状态快照都可以
 - `ctx.bot.dispatchPlatformEvent(event)`: 把平台原生事件包原样派发给订阅者, 框架不解析、不保证形状
 
 取用(消费侧, 均实时查询, 见约定):
@@ -163,20 +163,20 @@ actions.ts   QQ_ACTIONS / OB11_ACTIONS         动作类型 -> 处理器
 **不要用模块级全局变量堆连接状态**。`ws`/`seq`/`session`/各类定时器是一份完整的生命周期状态,
 把它们收进一个连接类里, 就能整体创建/销毁, `stop()`之后不留残余定时器, 也便于将来做多分片或同时管多连接。
 
-模块级只保留**一个**实例引用(供`init`/`unload`成对使用):
+模块级只保留**一个**实例引用(供`enable`/`disable`成对使用):
 
 ```ts
 let adapter: MyAdapter | null = null;
 
 export default {
-	init(ctx) { adapter = new MyAdapter(ctx); adapter.start(); },
-	unload() { adapter?.stop(); adapter = null; }
+	enable(ctx) { adapter = new MyAdapter(ctx); adapter.start(); },
+	disable() { adapter?.stop(); adapter = null; }
 };
 ```
 
 ### 资源回收
 
-适配器常持有定时器与长连接, 必须在`unload`里显式释放(框架只能回收`ctx`上的副作用, 管不到这些):
+适配器常持有定时器与长连接, 必须在`disable`里显式释放(框架只能回收`ctx`上的副作用, 管不到这些):
 
 - 清掉心跳/重连/超时定时器
 - 派发前先解绑`socket`的`onclose`等回调, 否则"主动关闭"会被当成"断线"而触发重连

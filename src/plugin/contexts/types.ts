@@ -94,20 +94,20 @@ export interface PluginInteractionAPI {
 export type PlatformEventCallback = (event: Record<string, any>, meta: BotEventMeta) => unknown;
 
 export interface PluginMessageAPI {
-	/** 全量接收 */
-	all(handler: PluginMessageCallback): void;
-	/** 全词匹配 */
-	full(text: string, handler: PluginMessageCallback): void;
+	/** 全量接收; 返回注销函数 */
+	all(handler: PluginMessageCallback): () => void;
+	/** 精确匹配 */
+	exact(text: string, handler: PluginMessageCallback): () => void;
 	/** 前缀匹配 */
-	start(prefix: string, handler: PluginMessageCallback): void;
+	prefix(prefix: string, handler: PluginMessageCallback): () => void;
 	/** 后缀匹配 */
-	end(postfix: string, handler: PluginMessageCallback): void;
+	suffix(postfix: string, handler: PluginMessageCallback): () => void;
 	/** 包含 */
-	includes(text: string, handler: PluginMessageCallback): void;
+	includes(text: string, handler: PluginMessageCallback): () => void;
 	/** 正则匹配 */
-	regex(regexp: RegExp, handler: PluginMessageCallback): void;
+	regex(regexp: RegExp, handler: PluginMessageCallback): () => void;
 	/** 自定义匹配 */
-	match(predicate: MessageMatcher, handler: PluginMessageCallback): void;
+	match(predicate: MessageMatcher, handler: PluginMessageCallback): () => void;
 }
 
 export interface PluginCommandAPI {
@@ -235,6 +235,11 @@ export interface KVInitOptions {
 	prepareCache?: boolean;
 }
 
+export interface KVListOptions {
+	limit?: number;
+	offset?: number;
+}
+
 export interface PluginKVAPI {
 	/** 初始化kv存储, 需显式调用 */
 	init(options?: KVInitOptions): void;
@@ -290,8 +295,9 @@ export interface PluginKVAPI {
 	/** 
 	 * 列出指定前缀的键值对
 	 * @param prefix 需要列出的键名前缀
+	 * @param options 分页参数(limit 缺省 -1 不限, offset 缺省 0)
 	 */
-	list<T = unknown>(prefix?: string): [string, T][];
+	list<T = unknown>(prefix?: string, options?: KVListOptions): [string, T][];
 }
 
 /**
@@ -427,14 +433,14 @@ export interface AdapterBotAPI extends PluginBotAPI {
  * 用户标识 API (插件视图: 只查不建)
  *
  * 插件不应隐式创建账号 —— 落账由适配器收到平台事件时完成。
- * 需要"取或建"时使用适配器视图的 `AdapterUserAPI.get`。
+ * 需要"取或建"时使用适配器视图的 `AdapterUserAPI.resolve`。
  */
 export interface PluginUserAPI {
 	/**
 	 * 纯查询: 根据平台与平台用户 ID 查找账号 UUID, 不产生任何写入
 	 * @returns 账号 UUID; 账号不存在时为 null
 	 */
-	find(platform: string, id: string): string | null;
+	get(platform: string, id: string): string | null;
 	/** 查询账号的平台信息 (按账号 UUID 反查) */
 	query(uuid: string): UserPlatformInfo | null;
 	/**
@@ -450,7 +456,7 @@ export interface AdapterUserAPI extends PluginUserAPI {
 	 * 取平台账号 UUID, 不存在则新建 (会写入账号与内部组记录)
 	 * @returns 账号 UUID
 	 */
-	get(platform: string, id: string): string;
+	resolve(platform: string, id: string): string;
 }
 
 /**
@@ -463,7 +469,7 @@ export interface PluginSessionAPI {
 	 * 纯查询: 根据平台, 类型与平台会话 ID 查找会话 UUID, 不产生任何写入
 	 * @returns 会话 UUID; 会话不存在时为 null
 	 */
-	find(platform: string, type: SessionType, id: string): string | null;
+	get(platform: string, type: SessionType, id: string): string | null;
 	/** 查询会话的平台信息 (按会话 UUID 反查) */
 	query(uuid: string): SessionPlatformInfo | null;
 }
@@ -474,7 +480,7 @@ export interface AdapterSessionAPI extends PluginSessionAPI {
 	 * 取平台会话 UUID, 不存在则新建
 	 * @returns 会话 UUID
 	 */
-	get(platform: string, type: SessionType, id: string): string;
+	resolve(platform: string, type: SessionType, id: string): string;
 }
 
 /**
@@ -525,7 +531,7 @@ export interface PluginEventObserveOptions {
  *
  * 钩子分两类, 区别在**埋点位置**:
  * - `before.*`: 事情还没发生, 处理器可返回 `{ cancel: true }` 拦住;
- * - `after.*`: 事情已经发生, 处理器是 `HookNotice` (返回值 void), 类型上就写不出取消;
+ * - `after.*`: 事情已经发生, 处理器是 `AfterHookHandler` (返回值 void), 类型上就写不出取消;
  *   分发时全部处理器都会被调用, 不短路。
  *
  * 只开放 `register`: 分发由框架在埋点处自行调用, 不外放 —— 所以两类钩子用同一个

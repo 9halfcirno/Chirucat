@@ -21,10 +21,10 @@
 - `interactionId`: 互动id。兼作ACK凭证(`interaction.respond`动作需要)与部分平台的被动回复凭证, 必填
 - `componentId`: 被点击组件的id(发送按钮时声明的组件id), 必填
 - `data`: 按钮的回传值, 即发送按钮时写入的`data`字段原样回传(跳转型按钮不会产生本事件)
-- `senderId`: 点击者的框架id(账号uuid), 应使用[`ctx.user.get`](../plugin/contexts/adapter.md)从平台id转换得到
+- `senderId`: 点击者的框架id(账号uuid), 应使用[`ctx.user.resolve`](../plugin/contexts/adapter.md)从平台id转换得到
 - `senderName`: 点击者昵称, 平台给不出时不填
 - `sessionType`: 会话窗口类型, 值为`private`(私聊), `group`(群聊), `channel`(频道)其中之一
-- `sessionId`: 会话框架id(会话uuid), 应使用[`ctx.session.get`](../plugin/contexts/adapter.md)从平台会话id转换得到
+- `sessionId`: 会话框架id(会话uuid), 应使用[`ctx.session.resolve`](../plugin/contexts/adapter.md)从平台会话id转换得到
 - `sessionName`: 会话名称, 尽量提供, 无法提供时不填
 - `messageId`: 交互所在消息的id。**平台提供不了时不填**(表示未知), 如QQ群聊/单聊场景的回调不携带所在消息id, 不要编造; 插件不应假定该字段必然存在
 
@@ -56,9 +56,9 @@ ctx.bot.dispatch({
 	componentId: resolved.button_id,
 	data: resolved.button_data,
 	messageId: resolved.message_id, // 仅频道场景有值; 群/单聊场景 resolved 不携带, 保持不填
-	senderId: ctx.user.get("qq", payload.group_member_openid || payload.user_openid),
+	senderId: ctx.user.resolve("qq", payload.group_member_openid || payload.user_openid),
 	sessionType: payload.scene === "group" ? "group" : payload.scene === "c2c" ? "private" : "channel",
-	sessionId: ctx.session.get("qq", sessionType, payload.group_openid || payload.user_openid),
+	sessionId: ctx.session.resolve("qq", sessionType, payload.group_openid || payload.user_openid),
 	time: Date.now(),
 	extra: {
 		// 被动回复凭证: 事件id(网关信封形态, 官方"与 msg_id 二选一"),
@@ -74,6 +74,6 @@ ctx.bot.dispatch({
 
 需要注意:
 
-- `senderId`和`sessionId`必须通过[`ctx.user.get`/`ctx.session.get`](../plugin/contexts/adapter.md)完成平台信息到框架id的转换, 不能直接填入平台原始id
+- `senderId`和`sessionId`必须通过[`ctx.user.resolve`/`ctx.session.resolve`](../plugin/contexts/adapter.md)完成平台信息到框架id的转换, 不能直接填入平台原始id
 - `messageId`平台给不出时**不要编造**, 插件侧以`undefined`表示未知(与`mentionedSelf`的约定一致)
 - **ACK时限由适配器自行管理**, 框架不感知平台时限: 有时限的平台(如QQ指令回调类3秒)应在派发事件时记录时间并起兜底定时器, 超时前无人响应则自动ACK成功态; 同时对`interaction.respond`做去重(同一互动id只能回应一次), 见[interaction.respond](../actions/interaction-respond.md)

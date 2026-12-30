@@ -20,14 +20,14 @@ import type { StatisticsManager } from "../../../statistics/manager";
 
 /** 用户标识视图: 查询、绑定关系与列表 */
 export const USER_KEYS = [
-	"find", "query", "queryMany", "has", "get", "getUnion", "getLast",
+	"get", "query", "queryMany", "has", "resolve", "getUnion", "getLast",
 	"bind", "unbind", "restore", "listMembers", "list", "overview",
 ] as const;
 export type UserAPI = Pick<UserManager, (typeof USER_KEYS)[number]>;
 
 /** 会话标识视图: 查询、绑定关系与成员 */
 export const SESSION_KEYS = [
-	"find", "query", "queryMany", "has", "get", "getUnion", "unionOf", "getLast",
+	"get", "query", "queryMany", "has", "resolve", "getUnion", "unionOf", "getLast",
 	"bind", "unbind", "restore", "listMembers",
 ] as const;
 export type SessionAPI = Pick<SessionManager, (typeof SESSION_KEYS)[number]>;
@@ -53,17 +53,17 @@ export type FacilityResolver<T> = () => T;
 
 export function createUserAPI(get: FacilityResolver<UserManager>): UserAPI {
 	return {
-		find: (platform, id) => get().find(platform, id),
+		get: (platform, id) => get().get(platform, id),
 		query: (accountUuid) => get().query(accountUuid),
 		queryMany: (accountIds) => get().queryMany(accountIds),
 		has: (platform, id) => get().has(platform, id),
-		get: (platform, id) => get().get(platform, id),
+		resolve: (platform, id) => get().resolve(platform, id),
 		getUnion: (accountId) => get().getUnion(accountId),
 		getLast: (accountId) => get().getLast(accountId),
-		bind: (internalId, accountUuid) => get().bind(internalId, accountUuid),
-		unbind: (internalId, accountUuid) => get().unbind(internalId, accountUuid),
+		bind: (unionId, accountUuid) => get().bind(unionId, accountUuid),
+		unbind: (unionId, accountUuid) => get().unbind(unionId, accountUuid),
 		restore: (accountId) => get().restore(accountId),
-		listMembers: (internalId) => get().listMembers(internalId),
+		listMembers: (unionId) => get().listMembers(unionId),
 		list: (query) => get().list(query),
 		overview: () => get().overview(),
 	};
@@ -71,18 +71,18 @@ export function createUserAPI(get: FacilityResolver<UserManager>): UserAPI {
 
 export function createSessionAPI(get: FacilityResolver<SessionManager>): SessionAPI {
 	return {
-		find: (platform, type, id) => get().find(platform, type, id),
+		get: (platform, type, id) => get().get(platform, type, id),
 		query: (id) => get().query(id),
 		queryMany: (ids) => get().queryMany(ids),
 		has: (platform, type, id) => get().has(platform, type, id),
-		get: (platform, type, id) => get().get(platform, type, id),
+		resolve: (platform, type, id) => get().resolve(platform, type, id),
 		getUnion: (sessionId) => get().getUnion(sessionId),
 		unionOf: (sessionId) => get().unionOf(sessionId),
 		getLast: (sessionId) => get().getLast(sessionId),
-		bind: (internalId, sessionUuid) => get().bind(internalId, sessionUuid),
-		unbind: (internalId, sessionUuid) => get().unbind(internalId, sessionUuid),
+		bind: (unionId, sessionUuid) => get().bind(unionId, sessionUuid),
+		unbind: (unionId, sessionUuid) => get().unbind(unionId, sessionUuid),
 		restore: (sessionId) => get().restore(sessionId),
-		listMembers: (internalId) => get().listMembers(internalId),
+		listMembers: (unionId) => get().listMembers(unionId),
 	};
 }
 

@@ -19,15 +19,15 @@ export class Message extends Entity {
 	mentionedSelf: boolean | null;
 
 	quote?: MessageQuote;
-	token: string;
+	quoteToken: string;
 
 	constructor(event: MessageCreateEvent, meta: BotEventMeta, bot: Bot) {
 		if (event.type !== "message.create") throw new TypeError("Message只接收 message.create 事件, 但是收到 " + event.type + " 事件")
 		super(event, meta, bot);
 		this.id = event.messageId;
 		this.text = event.text;
-		this.blocks = event.richContent;
-		this.token = event.quoteToken;
+		this.blocks = event.blocks;
+		this.quoteToken = event.quoteToken;
 		this.mentionedSelf = event.mentionedSelf ?? null;
 
 		this.session = {
@@ -47,7 +47,7 @@ export class Message extends Entity {
 		if (event.quote) {
 			this.quote = {
 				text: event.quote.text,
-				blocks: event.quote.richContent,
+				blocks: event.quote.blocks,
 				sender: {
 					id: event.quote.senderId,
 					name: event.quote.senderName,
@@ -71,7 +71,7 @@ export class Message extends Entity {
 			session: this.session.id,
 			message,
 			quote: typeof option?.quote === "boolean" ?
-				(option.quote ? this.token : null) :
+				(option.quote ? this.quoteToken : null) :
 				(option?.quote || null),
 			// exactOptionalPropertyTypes: 不传时整个不写该字段
 			...(option?.buttons ? { buttons: option.buttons } : {})

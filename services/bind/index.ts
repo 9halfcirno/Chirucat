@@ -28,7 +28,7 @@ let sessionBind: SessionBind | null = null;
 let unwatch: (() => void) | null = null;
 
 export default {
-	init(ctx) {
+	enable(ctx) {
 		const ubm = new UserBind(ctx.user); // 服务插件加载时 Core 已 init, user 必然就绪
 		const sbm = new SessionBind(ctx.session);
 		sessionBind = sbm;
@@ -59,7 +59,7 @@ export default {
 		});
 	},
 
-	unload() {
+	disable() {
 		// 先唤醒所有等待中的请求, 避免插件卸载后 promise 永久悬挂
 		sessionBind?.dispose("canceled");
 		sessionBind = null;

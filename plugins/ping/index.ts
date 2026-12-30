@@ -2,7 +2,7 @@ import type { Message } from "../../src/entity/message";
 import type { PluginContext } from "../../src/plugin/contexts/context"
 
 export default {
-	init(ctx: PluginContext) {
+	enable(ctx: PluginContext) {
 		let command = ctx.config.get("command") as string;
 		ctx.logger.log(`Ping指令: ${command}`)
 		let com = ctx.command.register(command, reply)

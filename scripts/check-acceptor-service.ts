@@ -710,7 +710,7 @@ function createCtx(kv: KVStore, settings: Record<string, unknown> = {}) {
 	hookHandlers = {};
 
 	const ctx = {
-		path: { data: dataDir, plugin: pluginDir },
+		paths: { data: dataDir, plugin: pluginDir },
 		logger: {
 			log: (m: string) => { logs.push(String(m)); },
 			warn: (m: string) => { logs.push(`WARN ${String(m)}`); },
@@ -766,7 +766,7 @@ function messageEvent(sessionId = "u:union-1"): MessageCreateEvent {
 		sessionType: "group",
 		sessionId,
 		text: "hello",
-		richContent: [{ type: "text", text: "hello" }],
+		blocks: [{ type: "text", text: "hello" }],
 		time: Date.now(),
 		platform: "qq",
 	} as MessageCreateEvent;
@@ -781,7 +781,7 @@ const meta = (adapter: string) => ({ adapter, bot: "bot-1" });
 const kvFile = path.join(dataDir, ".kv.db");
 const ctx1 = createCtx(new KVStore(kvFile), { dryRun: true });
 
-acceptorModule.init(ctx1);
+acceptorModule.enable(ctx1);
 check("init 注册了事件过滤器", typeof registeredFilter === "function");
 
 // ---- WebUI 注册: 端口与 Bot 页面 ----
@@ -810,9 +810,9 @@ check("dry-run 也会选举受理人", exported.state("bot-1", "union-1")?.accep
 	String(exported.state("bot-1", "union-1")?.acceptor));
 
 // dry-run 关掉: 非受理人会被拦
-acceptorModule.unload(ctx1);
+acceptorModule.disable(ctx1);
 const ctx2 = createCtx(new KVStore(path.join(dataDir, "real.db")), { dryRun: false });
-acceptorModule.init(ctx2);
+acceptorModule.enable(ctx2);
 const exported2 = ctx2.exports as typeof exported;
 
 check("正式模式下首个适配器放行", runFilter(messageEvent(), bot, meta("a")) === true);
@@ -967,43 +967,43 @@ check("override 后仍停在原页",
 	`offset=${overridePaged.page.offset} len=${overridePaged.sessions.length}`);
 
 // 落盘与恢复
-acceptorModule.unload(ctx2);
+acceptorModule.disable(ctx2);
 check("卸载时输出汇总日志", logs.some(l => l.includes("[受理人]")), logs.join("\n"));
 check("卸载时把状态写入 KV", (ctx2.kv as KVStore).count("acceptor:v1:") >= 1, String((ctx2.kv as KVStore).count("acceptor:v1:")));
 (ctx2.kv as KVStore).close();
 
 const ctx3 = createCtx(new KVStore(kvFile), { dryRun: false });
-acceptorModule.init(ctx3);
+acceptorModule.enable(ctx3);
 const restored = ctx3.exports as typeof exported;
 check("重启后恢复受理人", restored.state("bot-1", "union-1")?.acceptor === "a",
 	String(restored.state("bot-1", "union-1")?.acceptor));
-acceptorModule.unload(ctx3);
+acceptorModule.disable(ctx3);
 (ctx3.kv as KVStore).close();
 (ctx1.kv as KVStore).close();
 
 // reset 清空内存与落盘
 const ctx4 = createCtx(new KVStore(path.join(dataDir, "reset.db")), { dryRun: false });
-acceptorModule.init(ctx4);
+acceptorModule.enable(ctx4);
 runFilter(messageEvent(), bot, meta("a"));
 check("reset 前有状态", (ctx4.exports as typeof exported).state("bot-1", "union-1") !== null);
 (ctx4.exports as typeof exported).reset();
 check("reset 清空内存状态", (ctx4.exports as typeof exported).state("bot-1", "union-1") === null);
 check("reset 清空落盘状态", (ctx4.kv as KVStore).count("acceptor:v1:") === 0);
-acceptorModule.unload(ctx4);
+acceptorModule.disable(ctx4);
 (ctx4.kv as KVStore).close();
 
 // enabled=false: 完全不判定
 const ctx5 = createCtx(new KVStore(path.join(dataDir, "off.db")), { enabled: false, dryRun: false });
-acceptorModule.init(ctx5);
+acceptorModule.enable(ctx5);
 check("enabled=false 时全部放行", runFilter(messageEvent(), bot, meta("a")) === true
 	&& runFilter(messageEvent(), bot, meta("b")) === true);
 check("enabled=false 时不建立状态", (ctx5.exports as typeof exported).state("bot-1", "union-1") === null);
-acceptorModule.unload(ctx5);
+acceptorModule.disable(ctx5);
 (ctx5.kv as KVStore).close();
 
 // ---- 回声补偿的接线 (直接调 hook, 不经模拟) ----
 const ctx8 = createCtx(new KVStore(path.join(dataDir, "echo.db")), { dryRun: false });
-acceptorModule.init(ctx8);
+acceptorModule.enable(ctx8);
 
 const echoHook = hookHandlers["after.action.send"];
 check("init 注册了 after.action.send", typeof echoHook === "function");
@@ -1065,7 +1065,7 @@ check("另一端发送时补偿记在它自己名下",
 	(counts8().b ?? 0) === 1 && (counts8().a ?? 0) === (afterEcho.a ?? 0),
 	JSON.stringify(counts8()));
 
-acceptorModule.unload(ctx8);
+acceptorModule.disable(ctx8);
 (ctx8.kv as KVStore).close();
 
 // 静默不丢受理人: 定时回收会把受理人一起丢掉, 下一条消息就由先到者当选 —— 这正是抖动
@@ -1074,7 +1074,7 @@ const ctx6 = createCtx(new KVStore(path.join(dataDir, "quiet.db")), {
 	dryRun: false,
 	"window.windowMs": 1000,
 });
-acceptorModule.init(ctx6);
+acceptorModule.enable(ctx6);
 const exported6 = ctx6.exports as typeof exported;
 const endpoint6 = uiRoutes.find(route => route.path === "acceptor_state")?.handler as
 	((body: unknown) => any) | undefined;
@@ -1108,7 +1108,7 @@ runFilter(messageEvent(), bot, meta("a")); // 再给窗口塞一条, 下面好�
 
 await wait(1300); // 再让窗口空一次
 const beforeQuietFlush = logs.length;
-acceptorModule.unload(ctx6); // unload 会跑一次 flush
+acceptorModule.disable(ctx6); // unload 会跑一次 flush
 const quietFlushLogs = logs.slice(beforeQuietFlush).join("\n");
 
 // 正式模式不刷日志: 页面能看的东西不该每分钟再打一遍
@@ -1127,7 +1127,7 @@ const ctx9 = createCtx(new KVStore(path.join(dataDir, "mention.db")), {
 	// 15000 —— 这里用 1 毫秒, 再用真实的 `wait` 跨过它。
 	"fastPath.silenceMs": 1,
 });
-acceptorModule.init(ctx9);
+acceptorModule.enable(ctx9);
 
 const exported9 = ctx9.exports as typeof exported;
 const endpoint9 = uiRoutes.find(route => route.path === "acceptor_state")?.handler as
@@ -1161,12 +1161,12 @@ check("受理人被 @ 时放行", atMe("b") === true);
 check("受理人被 @ 不累积连击", (exported9.state("bot-1", "mention-1")?.fastStreak ?? 0) === 0,
 	String(exported9.state("bot-1", "mention-1")?.fastStreak));
 
-acceptorModule.unload(ctx9);
+acceptorModule.disable(ctx9);
 (ctx9.kv as KVStore).close();
 
 // 演练模式才输出汇总 —— 那是关 dryRun 之前该看的东西
 const ctx7 = createCtx(new KVStore(path.join(dataDir, "verbose.db")), { dryRun: true });
-acceptorModule.init(ctx7);
+acceptorModule.enable(ctx7);
 runFilter(messageEvent(), bot, meta("a")); // a 当选
 // 之后 a 不再有派发, b 持续活跃 → 差值跨过阈值, 累积证据直到转移
 for (let i = 0; i < 8; i++) runFilter(messageEvent(), bot, meta("b"));
@@ -1175,7 +1175,7 @@ check("演练模式下也会发生转移",
 	String((ctx7.exports as typeof exported).state("bot-1", "union-1")?.acceptor));
 
 const beforeVerboseFlush = logs.length;
-acceptorModule.unload(ctx7);
+acceptorModule.disable(ctx7);
 const verboseLogs = logs.slice(beforeVerboseFlush).join("\n");
 check("演练模式输出周期汇总", verboseLogs.includes("[受理人]"), verboseLogs);
 check("汇总里不会出现“已回收”", !verboseLogs.includes("已回收"), verboseLogs);

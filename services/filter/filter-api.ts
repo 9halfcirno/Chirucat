@@ -37,8 +37,8 @@ import type { FilterEntry, FilterKind, FilterMode, FilterScope, FilterTargetType
 
 /** 端点用到的框架设施视图 */
 export type FilterViews = {
-	user: Pick<UserAPI, "get" | "queryMany">;
-	session: Pick<SessionAPI, "get" | "queryMany">;
+	user: Pick<UserAPI, "resolve" | "queryMany">;
+	session: Pick<SessionAPI, "resolve" | "queryMany">;
 	profile: Pick<ProfileAPI, "getMany">;
 	bot: Pick<BotAPI, "has">;
 };
@@ -152,11 +152,11 @@ function resolveTarget(views: FilterViews, targetType: FilterTargetType, value: 
 
 	if (targetType === "session") {
 		const type = parseSessionType((value as { type?: unknown } | null)?.type);
-		return views.session.get(platform, type, id);
+		return views.session.resolve(platform, type, id);
 	}
 
-	// get() 是 get-or-create: 名单可以先于对方的首次发言建立
-	return views.user.get(platform, id);
+	// resolve() 是 get-or-create: 名单可以先于对方的首次发言建立
+	return views.user.resolve(platform, id);
 }
 
 function parseScope(value: unknown): FilterScope {

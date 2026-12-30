@@ -72,8 +72,8 @@ async function makePlugin(
 	);
 	await fs.writeFile(path.join(pluginDir, "index.ts"), `
 export default {
-	init() { (globalThis as any).__pmTrace.push("init:${id}"); ${initBody} },
-	unload() { (globalThis as any).__pmTrace.push("unload:${id}"); },
+	enable() { (globalThis as any).__pmTrace.push("init:${id}"); ${initBody} },
+	disable() { (globalThis as any).__pmTrace.push("unload:${id}"); },
 };
 `);
 	return pluginDir;

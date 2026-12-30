@@ -17,13 +17,13 @@ export class MessageAPI implements PluginMessageAPI {
 	all(handler: PluginMessageCallback): MessageCallbackUnregister {
 		return this.register({ matcher: () => true, handler });
 	}
-	full(text: string, handler: PluginMessageCallback): MessageCallbackUnregister {
+	exact(text: string, handler: PluginMessageCallback): MessageCallbackUnregister {
 		return this.register({ matcher: (msg) => msg.text === text, handler });
 	}
-	start(prefix: string, handler: PluginMessageCallback): MessageCallbackUnregister {
+	prefix(prefix: string, handler: PluginMessageCallback): MessageCallbackUnregister {
 		return this.register({ matcher: (msg) => msg.text.startsWith(prefix), handler });
 	}
-	end(postfix: string, handler: PluginMessageCallback): MessageCallbackUnregister {
+	suffix(postfix: string, handler: PluginMessageCallback): MessageCallbackUnregister {
 		return this.register({ matcher: (msg) => msg.text.endsWith(postfix), handler });
 	}
 	includes(text: string, handler: PluginMessageCallback): MessageCallbackUnregister {

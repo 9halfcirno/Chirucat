@@ -180,7 +180,7 @@ export class ServiceContext extends ManagedContextBase {
 		const server = service.core.webui;
 		if (!server) return;
 
-		const dir = path.resolve(this.path.plugin, "public");
+		const dir = path.resolve(this.paths.plugin, "public");
 		if (!fs.existsSync(dir)) return;
 
 		try {

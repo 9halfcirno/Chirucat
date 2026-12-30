@@ -26,7 +26,7 @@ const api: WebUIAPI = {
 
 		const { platform, id } = parseTarget(req.body);
 
-		const accountId = user.find(platform, id);
+		const accountId = user.get(platform, id);
 		if (!accountId) fail(404, `账号不存在: ${platform} ${id}`);
 
 		const unionId = user.getUnion(accountId);

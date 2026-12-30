@@ -83,15 +83,15 @@ async function disabledOnDisk(file: string = stateFile): Promise<string[]> {
 
 await makePlugin(dir, "a", { type: "service", name: "A" }, `
 export default {
-	init() { globalThis.__calls.push("init-a"); },
-	unload() { globalThis.__calls.push("unload-a"); }
+	enable() { globalThis.__calls.push("init-a"); },
+	disable() { globalThis.__calls.push("unload-a"); }
 };
 `);
 
 await makePlugin(dir, "b", { type: "service", name: "B", dependencies: { a: "any" } }, `
 export default {
-	init() { globalThis.__calls.push("init-b"); },
-	unload() { globalThis.__calls.push("unload-b"); }
+	enable() { globalThis.__calls.push("init-b"); },
+	disable() { globalThis.__calls.push("unload-b"); }
 };
 `);
 
@@ -179,10 +179,10 @@ const dir2 = await fs.mkdtemp(path.join(os.tmpdir(), "chirucat-service-fail-"));
 const stateFile2 = path.join(dir2, "state.json");
 
 await makePlugin(dir2, "d", { type: "service", name: "D" }, `
-export default { init() { throw new Error("d boom"); } };
+export default { enable() { throw new Error("d boom"); } };
 `);
 await makePlugin(dir2, "e", { type: "service", name: "E", dependencies: { d: "any" } }, `
-export default { init() { globalThis.__calls.push("init-e"); } };
+export default { enable() { globalThis.__calls.push("init-e"); } };
 `);
 
 const core4 = new Core({ servicesStateFile: stateFile2 });
@@ -214,8 +214,8 @@ await fs.rm(dir2, { recursive: true, force: true });
 const dir3 = await fs.mkdtemp(path.join(os.tmpdir(), "chirucat-service-cycle-"));
 const stateFile3 = path.join(dir3, "state.json");
 
-await makePlugin(dir3, "x", { type: "service", dependencies: { y: "any" } }, `export default { init() {} };`);
-await makePlugin(dir3, "y", { type: "service", dependencies: { x: "any" } }, `export default { init() {} };`);
+await makePlugin(dir3, "x", { type: "service", dependencies: { y: "any" } }, `export default { enable() {} };`);
+await makePlugin(dir3, "y", { type: "service", dependencies: { x: "any" } }, `export default { enable() {} };`);
 
 const core5 = new Core({ servicesStateFile: stateFile3 });
 await core5.services.initState();

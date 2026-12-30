@@ -29,12 +29,12 @@ const api: WebUIAPI = {
 		const target = parseTarget(body.target, "target");
 		const dryRun = body.dryRun === true;
 
-		const sourceAccountId = user.find(source.platform, source.id);
+		const sourceAccountId = user.get(source.platform, source.id);
 		if (!sourceAccountId) {
 			fail(404, `源账号不存在: ${source.platform} ${source.id}`);
 		}
 
-		const targetAccountId = user.find(target.platform, target.id);
+		const targetAccountId = user.get(target.platform, target.id);
 		if (!targetAccountId) {
 			fail(404, `目标账号不存在: ${target.platform} ${target.id}`);
 		}

@@ -83,7 +83,7 @@ check("未注册的 hook 名安全", bus.dispatch("before.core.init", {} as neve
 	const notifyBus = new HookBus();
 	const seen: string[] = [];
 
-	// `as never` 是故意的: 类型层已禁止 after 钩子返回 cancel(HookNotice 的返回值是
+	// `as never` 是故意的: 类型层已禁止 after 钩子返回 cancel(AfterHookHandler 的返回值是
 	// void), 但运行时必须仍然忽略它 —— 万一有人绕过了类型, 不能因此变成短路。
 	notifyBus.register("after.action.send", (() => {
 		seen.push("first");
@@ -198,10 +198,10 @@ await fs.writeFile(
 await fs.writeFile(path.join(dir, "index.ts"), `
 import fs from "node:fs";
 export default {
-	init(ctx) {
+	enable(ctx) {
 		ctx.hook.register("before.core.init", () => ({ cancel: true }));
 	},
-	async unload() {
+	async disable() {
 		fs.writeFileSync(${JSON.stringify(marker)}, "1");
 	},
 };

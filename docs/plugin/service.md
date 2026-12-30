@@ -13,7 +13,7 @@
 - **托管方**: 由核心(Core)持有的 `ServiceHost` 管理 —— 启动时先于所有 Bot 加载, 关闭时后于所有 Bot 卸载。
 - **导入**: 不限制模块。`services/` 里的代码属于框架级可信代码, 可以导入 `fs`、`child_process`、`net` 等被普通插件禁止的内置模块。
 - **上下文**: 提供与普通插件同名的能力, 但**作用域是全局的** —— 注册的指令、消息回调与事件过滤器对所有 Bot 生效; 核心设施经扁平入口(`ctx.user` / `ctx.bots` / `ctx.webui` ...)提供, 而不是 `Core` 实例本身。详见[服务插件上下文](contexts/service.md)。
-- **模块契约**: 入口默认导出的 `{ init(ctx), unload?(ctx), error?(err) }` 与普通插件完全一致。
+- **模块契约**: 入口默认导出的 `{ enable(ctx), disable?(ctx), error?(err, ctx) }` 与普通插件完全一致。
 
 放错地方的插件会被跳过并告警: `services/` 里只收 `type: "service"`; 反过来, Bot 插件目录里出现 `type: "service"` 的插件也会被跳过。
 
@@ -44,7 +44,7 @@
 以 `services/bind/` 为例:
 
 - `manifest.json`: 插件清单, 必需
-- 入口文件(清单里的 `main`, 例如 `index.ts`), 默认导出 `{ init(ctx), unload?(ctx), error?(err) }`
+- 入口文件(清单里的 `main`, 例如 `index.ts`), 默认导出 `{ enable(ctx), disable?(ctx), error?(err, ctx) }`
 - `config.json` (可选): 配置控件定义与默认值, 由清单的 `config` 字段指向
 
 运行期产生的内容:
@@ -97,14 +97,14 @@ WebUI 的读取与改动都走 `ServiceHost`, 不会绕过期望态直接启停�
 
 | 内容 | 位置 | 谁来挂 |
 | --- | --- | --- |
-| HTTP 端点 | `/service/<插件id>/api/<路径>` | 插件在 `init` 里 `ctx.webui?.register({ path, method, auth?, handler })` |
+| HTTP 端点 | `/service/<插件id>/api/<路径>` | 插件在 `enable` 里 `ctx.webui?.register({ path, method, auth?, handler })` |
 | 静态资源 | `/service/<插件id>/public` | 框架: 插件代码目录下的 `public/` 自动挂载 |
-| 一级导航页面 | 活动栏 | 插件在 `init` 里 `ctx.webui?.pages.register({ id, title, module, ... })` |
-| Bot 窗口页面 | Bot 详情窗口的二级导航 | 插件在 `init` 里 `ctx.webui?.bot.pages.register({ id, title, module, ... })` |
+| 一级导航页面 | 活动栏 | 插件在 `enable` 里 `ctx.webui?.pages.register({ id, title, module, ... })` |
+| Bot 窗口页面 | Bot 详情窗口的二级导航 | 插件在 `enable` 里 `ctx.webui?.bot.pages.register({ id, title, module, ... })` |
 
 ```js
 export default {
-	init(ctx) {
+	enable(ctx) {
 		ctx.webui?.register({
 			path: "filter_list",
 			method: "POST",
@@ -154,7 +154,7 @@ export default {
 
 `dependencies` 里可以写其他服务插件的 id: 依赖会先于本插件加载, 存在依赖环或依赖缺失时本插件拒绝加载。依赖方可以通过 `ctx.require` 或 `ctx.service.xx` 取到对方发布的导出(见[服务插件上下文](contexts/service.md#插件间导入导出exportsrequire))。
 
-`ctx.service.xx` 每次取都实时查表, 别把返回值存下来 —— 对方卸载后那份导出就失效了。真正容易漏的是**一次性注册**: 依赖方在 `init` 里 `ctx.service.help?.set(...)` 之后就再也不会调用, 而 help 服务一旦停用再启用, 模块被整个重建(见[无缓存重载](loader.md)), 那条注册就永久丢了。服务插件应当把注册进来的数据顺手写进 [`ctx.memory`](contexts/service.md#memory对象), 重新启用时先读回来重建索引 —— 它专治这个: 跨重载, 不跨重启。
+`ctx.service.xx` 每次取都实时查表, 别把返回值存下来 —— 对方卸载后那份导出就失效了。真正容易漏的是**一次性注册**: 依赖方在 `enable` 里 `ctx.service.help?.set(...)` 之后就再也不会调用, 而 help 服务一旦停用再启用, 模块被整个重建(见[无缓存重载](loader.md)), 那条注册就永久丢了。服务插件应当把注册进来的数据顺手写进 [`ctx.memory`](contexts/service.md#memory对象), 重新启用时先读回来重建索引 —— 它专治这个: 跨重载, 不跨重启。
 
 ## 上下游
 

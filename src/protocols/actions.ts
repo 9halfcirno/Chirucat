@@ -12,7 +12,7 @@ export type BotActions =
 	| InteractionRespond
 	| MemberList
 
-export type ActionPayloads = {
+export type ActionResponseMap = {
 	"message.send": MessageSendResponse;
 	"message.delete": MessageDeleteResponse;
 	"message.update": MessageUpdateResponse;
@@ -28,7 +28,7 @@ export interface ActionFailureResponse {
 
 export type ActionSuccessResponse<K extends BotActions["type"]> = {
 	success: true;
-} & ActionPayloads[K];
+} & ActionResponseMap[K];
 
 export type ActionResponses = {
 	[K in BotActions["type"]]: ActionSuccessResponse<K> | ActionFailureResponse;

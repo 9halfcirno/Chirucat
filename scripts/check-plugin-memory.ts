@@ -135,7 +135,7 @@ async function makeService(id: string, body: string): Promise<void> {
 /** 每次 init 把计数 +1, 并把当前值发布出去 */
 const counterSource = (id: string): string => `
 export default {
-	init(ctx) {
+	enable(ctx) {
 		const n = (ctx.memory.get("n") ?? 0) + 1;
 		ctx.memory.set("n", n);
 		ctx.exports = { n, keys: ctx.memory.keys(), other: ctx.memory.get("from-m1") };
@@ -148,7 +148,7 @@ await makeService("m1", counterSource("m1"));
 await makeService("m2", counterSource("m2"));
 await makeService("m3", `
 export default {
-	init(ctx) { ctx.memory.set("handler", () => "我 registers 了个回调"); },
+	enable(ctx) { ctx.memory.set("handler", () => "我 registers 了个回调"); },
 };
 `);
 
@@ -235,7 +235,7 @@ await fs.writeFile(path.join(botDir, "config.json"), JSON.stringify({ id: "memor
 await fs.writeFile(path.join(botDir, "state.json"), JSON.stringify({ enable: false, enabledPlugins: [] }));
 await makePlugin("p1", `
 export default {
-	init(ctx) {
+	enable(ctx) {
 		const n = (ctx.memory.get("n") ?? 0) + 1;
 		ctx.memory.set("n", n);
 		ctx.exports = { n };
