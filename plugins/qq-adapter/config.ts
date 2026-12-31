@@ -59,8 +59,9 @@ export const INTENTS = (1 << 24) | (1 << 25) | (1 << 26);
  *
  * 平台要求收到 INTERACTION_CREATE 后在 3 秒内回应, 否则用户端一直 loading。
  * 适配器在派发事件时起兜底定时器: 超时前无人 respond 则自动 ACK 成功态。
+ * 这里需要提前响应，如果按 3 秒才响应的话刚好被判超时
  */
-export const INTERACTION_ACK_TIMEOUT = 3_000;
+export const INTERACTION_ACK_TIMEOUT = 1500;
 
 /** 网关未下发心跳间隔时的兜底值(ms) */
 export const DEFAULT_HEARTBEAT_INTERVAL = 30_000;

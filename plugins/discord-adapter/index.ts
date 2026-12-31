@@ -215,6 +215,8 @@ class DiscordAdapter {
 	 *
 	 * 超时前无人 respond(含失败释放的)则自动 ACK 成功态(type 6 静默, 用户端
 	 * 不出现"交互失败"提示)。
+	 * 注意: 若触发时显式 respond 尚未完成/未到达, 由 ackManager 去重; 一旦显式
+	 * respond 先行 claim 成功, 这里会直接跳过并顺手清掉定时器。
 	 */
 	private armAckFallback(interactionId: string, token: string): void {
 		if (this.ackTimers.has(interactionId)) return;

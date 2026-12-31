@@ -68,5 +68,5 @@ export const MEDIA_EXTENSIONS: Record<string, string> = {
 	video: "mp4"
 };
 
-/** 互动(按钮点击)ACK 超时(ms): 超时前无人 respond 则兜底 ACK, 避免"交互失败" */
-export const INTERACTION_ACK_TIMEOUT = 3000;
+/** 互动(按钮点击)ACK 兜底触发延迟(ms): Discord 硬限制为 3s，留出 1.5s 余量覆盖代理/REST RTT 与派发延迟 */
+export const INTERACTION_ACK_TIMEOUT = 1500;
